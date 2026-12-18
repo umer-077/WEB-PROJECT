@@ -66,12 +66,13 @@ Group members don't need to learn Git commands — just **copy, fill in the brac
 I am a team member setting up our GitHub project for the first time:
 Repository: https://github.com/umer-077/WEB-PROJECT.git
 
-Please do all of the following automatically:
+Please do all of the following automatically and prevent common beginner errors:
 1. Check if Git and Node.js are installed.
-2. Clone https://github.com/umer-077/WEB-PROJECT.git into this workspace (if not already cloned).
-3. Run `npm run install:all` inside the project root.
-4. Run `npm run build` inside `client/` to verify everything compiles cleanly.
-5. Tell me the exact command to start the local website preview (`npm run dev:client`) and what URL to open.
+2. Check if `git config --global user.name` and `git config --global user.email` are already configured. If either is missing, ask me for my Name and GitHub username (or email) and set them automatically (using `<github-username>@users.noreply.github.com` if I prefer privacy) so Git never fails with "Committer identity unknown".
+3. Clone https://github.com/umer-077/WEB-PROJECT.git into this workspace (if not already cloned), and add the folder to Git `safe.directory` if Windows reports an ownership warning.
+4. Run `npm run install:all` inside the project root (on Windows PowerShell, use `npm.cmd` if `npm.ps1` is blocked by execution policy).
+5. Run `npm run build` (or `npm.cmd run build`) inside `client/` to verify everything compiles cleanly.
+6. Tell me the exact command to start the local website preview (`npm run dev:client`) and what URL to open.
 Do NOT modify any code files yet.
 ```
 
@@ -86,8 +87,9 @@ Replace `[YOUR-NAME]`, `[SHORT-TASK]`, and `[DESCRIBE YOUR TASK]`, then paste in
 Follow our team workflow in TEAM_COLLABORATION_GUIDE.md automatically and strictly:
 
 STEP 1 — Sync & Create My Draft Branch:
+- Verify `git config user.name` and `git config user.email` are set (if missing, ask me and configure them first so commits/rebases never fail).
 - Run `git status` to make sure there are no leftover uncommitted files.
-- Switch to `main` (`git checkout main`) and pull the latest approved code (`git pull origin main`).
+- Switch to `main` (`git checkout main`) and pull the latest approved code (`git pull origin main --rebase`).
 - Create and switch to a new branch named `[YOUR-NAME]-[SHORT-TASK]` (example: `ali-menu-fix`).
 - NEVER commit or push directly to `main`.
 
