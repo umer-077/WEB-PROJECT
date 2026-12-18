@@ -42,10 +42,10 @@ This guide is designed for **complete beginners**. Every teammate can use **Anti
 
 Instead of everyone editing `main` at the same time (which causes overwrites and conflicts), every teammate works on their **own separate feature branch** (like a personal draft copy). When finished, they submit a **Pull Request**, and the Team Lead reviews and merges it safely into `main`.
 
-### Divide Files by Area (Avoid Merge Conflicts!)
-Assign each group member their own area before starting:
+### Project File Map *(Full Flexibility — Edit Any Part of the Website!)*
+Every team member has **full flexibility** to edit or improve **any page or feature** of the website (regardless of role). Use this quick map just to know where each feature lives — and drop a quick message in group chat if two people plan to edit the exact same file at the same time:
 
-| Area | Primary Files Owned | Example Branch Name |
+| Website Section | Where the Files Live | Example Branch Name |
 | --- | --- | --- |
 | **Public Café Website (Home / Visit / Layout)** | `client/src/honeybun/HomePage.jsx`, `Pages.jsx`, `Layout.jsx`, `data.js` | `ali-home-ui` |
 | **Customer NFC Table Menu & Basket** | `client/src/Customer.jsx`, `client/src/components/CartContext.jsx`, `CustomerExtras.jsx` | `sara-nfc-menu` |
@@ -53,7 +53,7 @@ Assign each group member their own area before starting:
 | **Staff POS & CRM Terminal** | `client/src/Staff.jsx`, `client/src/honeybun/staff-theme.css`, `client/lib/posReducer.js` | `hamza-pos` |
 | **Optional Express Backend** | `server/` | `zain-backend` |
 
-> **Shared files (`client/src/honeybun/honeybun.css`, `client/src/App.jsx`):** Let the group chat know before editing these so only one person edits them at a time.
+> **Shared files (`client/src/honeybun/honeybun.css`, `client/src/App.jsx`):** You are free to edit these too — just let the group chat know when you're working on them so two people don't edit the same lines simultaneously.
 
 ---
 
@@ -61,7 +61,9 @@ Assign each group member their own area before starting:
 
 Group members don't need to learn Git commands — just **copy, fill in the brackets, and paste into Antigravity**.
 
-### Prompt 1 — Automatic First-Time Setup *(Run Once on Each Teammate's Laptop)*
+### Prompt 1 — Automatic First-Time Setup *(ONLY Enter This ONCE at First Glance — Day 1 Only!)*
+> **IMPORTANT:** Paste **Prompt 1 ONLY ONCE** when you first set up the project on your laptop. Once the project is downloaded and set up, **you never need to paste Prompt 1 again** — on every future session, jump straight to **Prompt 2**!
+
 ```text
 I am a team member setting up our GitHub project for the first time:
 Repository: https://github.com/umer-077/WEB-PROJECT.git
@@ -80,7 +82,9 @@ Do NOT modify any code files yet.
 
 ---
 
-### Prompt 2 — Automatic End-to-End Task Prompt *(Use Every Time You Make Changes!)*
+### Prompt 2 — Automatic End-to-End Task Prompt *(Use Every Time You Want to Make ANY Change)*
+> **Full Flexibility:** You are **not** restricted to a single role or page — you can use Prompt 2 to edit, redesign, or add features **anywhere in the website** (frontend, styling, menu, voice AI, POS, or backend). Just describe what you want to change!
+
 Replace `[YOUR-NAME]`, `[SHORT-TASK]`, and `[DESCRIBE YOUR TASK]`, then paste into Antigravity:
 
 ```text
@@ -93,9 +97,10 @@ STEP 1 — Sync & Create My Draft Branch:
 - Create and switch to a new branch named `[YOUR-NAME]-[SHORT-TASK]` (example: `ali-menu-fix`).
 - NEVER commit or push directly to `main`.
 
-STEP 2 — Do My Task:
-[DESCRIBE YOUR TASK CLEARLY HERE]
-- Only modify files strictly required for this task. Do NOT refactor unrelated files.
+STEP 2 — Do My Task (Full Flexibility Across the Website):
+[DESCRIBE WHATEVER CHANGES YOU WANT TO MAKE ANYWHERE ON THE WEBSITE]
+- I have full flexibility to edit any page, component, CSS, or feature needed for the task above (no role restrictions).
+- Keep edits clean and focused on what I requested — avoid breaking existing features or changing unrelated files unintentionally.
 - NEVER hardcode API keys, tokens, passwords, or personal emails in any file, and NEVER touch `.env*` files.
 
 STEP 3 — Verify & Check Safety:
