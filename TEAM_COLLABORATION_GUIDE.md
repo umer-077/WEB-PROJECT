@@ -1,188 +1,209 @@
-# Brew House Cafe — Team Collaboration, GitHub & Antigravity Guide
+# Brew House Cafe — Complete Visual Guide for Team Collaboration (GitHub + Antigravity)
 
 **Repository:** `https://github.com/umer-077/WEB-PROJECT`  
-**Main Protected Branch:** `main` (Reviewed & merged by the Team Lead only)
+**Protected Main Branch:** `main` *(Only merged after Team Lead review)*
 
-This guide is written for **complete beginners**. Follow the steps in order so every group member can access the project files, make edits using **Antigravity**, and submit changes for review without breaking the live website or leaking secrets.
+This guide is designed for **complete beginners**. Every teammate can use **Antigravity** to handle Git automatically — downloading the project, creating safe draft branches, verifying builds, and opening Pull Requests for the Team Lead to review — with **zero manual Git guesswork**.
 
 ---
 
-## Part 1: For the Team Lead (How to Share Access & Protect `main`)
+## 1. Inviting Group Members & Getting Them Into the Repo
 
-### Step 1: Invite Your Group Members to the GitHub Repo
+![Step 1: Inviting Team Members to GitHub and Cloning with Antigravity](docs/images/01-invite-and-setup.jpg)
+
+### What the Team Lead Does (Once per Teammate)
 1. Open **`https://github.com/umer-077/WEB-PROJECT`** in your browser.
-2. Click **Settings** (top tab).
-3. In the left sidebar, click **Collaborators** (under *Access*).
-4. Click the green **Add people** button.
-5. Type your teammate's **GitHub username** or **email address** → select them → click **Add to this repository**.
-6. Repeat for every group member.
-7. Tell each member to check their email (or GitHub bell icon) and click **Accept invitation**.
+2. Click **Settings** (top bar) → **Collaborators** (left sidebar) → green **Add people** button.
+3. Type your teammate's **GitHub username** or **email address** → click **Add to this repository**.
+4. Next to their pending invite, click the **`Copy invite link`** button (clipboard icon) and send **that invite link** to them on WhatsApp/Discord.
+   - *(GitHub also emails them automatically and sends a notification to their GitHub Bell icon 🔔.)*
+5. **Turn on notifications for yourself (1 click):** On your repo homepage, click **`Watch`** (top right) → choose **`All Activity`** so GitHub notifies you every time someone opens a Pull Request.
+6. **Lock `main` (if your repo is Public):** Go to **Settings → Branches → Add branch protection rule** → Branch name: `main` → check **Require a pull request before merging** (`1` approval) → **Save**. *(If Private on a free plan, simply enforce the team rule: never push to `main`.)*
 
-### Step 2: Lock `main` So Changes Always Come to You First *(Recommended)*
-- If your repository is **Public**:
-  1. Go to **Settings** → **Branches** → **Add branch protection rule** (or **Rules → Rulesets**).
-  2. Branch name pattern: `main`
-  3. Check **Require a pull request before merging** and set **Required approvals** to `1`.
-  4. Click **Create / Save**.
-- If your repository is **Private** (on a free GitHub plan, branch locks require Pro):
-  - Simply enforce the team rule: **Nobody pushes directly to `main`. Everyone creates a branch and opens a Pull Request.**
+### How Teammates Get Directed Straight to the Project
+- When a teammate clicks the **invite link** you sent (or the button in their email), GitHub shows a green **`Accept invitation`** button.
+- The moment they click **`Accept invitation`**, GitHub **automatically redirects them inside `https://github.com/umer-077/WEB-PROJECT`** with full collaborator access.
+- *(Note: If the repo is Private, opening the plain URL before clicking Accept will show a `404` error — always accept the invite first!)*
 
-### Step 3: Send This Ready-Made Invite Message to Your Group (WhatsApp / Discord)
-Copy and send this message to your group chat:
-
-> **Brew House Cafe — Project Access & Setup**
+### Ready-to-Copy WhatsApp / Discord Message to Send Your Team
+> **Brew House Cafe — Team Setup & Project Access**
 >
-> 1. Accept the GitHub collaborator invite I just sent to your email / GitHub notifications.
-> 2. Repository link: `https://github.com/umer-077/WEB-PROJECT`
+> 1. Click your GitHub invite link (or check your email / GitHub 🔔) and click **Accept invitation**.
+> 2. Once accepted, open `TEAM_COLLABORATION_GUIDE.md` inside `https://github.com/umer-077/WEB-PROJECT`.
 > 3. Make sure **Git** (`git-scm.com`) and **Node.js 20+** (`nodejs.org`) are installed on your laptop.
-> 4. Open Antigravity in an empty folder and paste the **"First-Time Setup Prompt"** from `TEAM_COLLABORATION_GUIDE.md` (or run `git clone https://github.com/umer-077/WEB-PROJECT.git`).
-> 5. **Important Rules:**
->    - NEVER push directly to `main`. Always create your own branch (`yourname-task`).
->    - NEVER paste or commit API keys, passwords, or `.env.local` files to GitHub.
->    - When done with a task, open a **Pull Request** on GitHub so I can review and merge it into `main`.
+> 4. Open **Antigravity** in an empty folder and paste **Prompt 1 (First-Time Setup)** from the guide — it downloads and runs everything automatically!
+> 5. **Team Rules:** Never push directly to `main`, never drag-and-drop folders onto GitHub, and never commit `.env.local` or API keys. Always open a **Pull Request** so I can review and merge it.
 
 ---
 
-## Part 2: Divide the Project So Nobody Overwrites Each Other
+## 2. How Our Team Works Together With Antigravity
 
-Before starting, assign each teammate their own folder/files so two AI agents don't edit the same file at once:
+![How Our Team Uses Git and Antigravity Together](docs/images/02-antigravity-workflow.jpg)
 
-| Area | Files Owned |
-| --- | --- |
-| **Public Website (Home, Visit, Layout)** | `client/src/honeybun/HomePage.jsx`, `Pages.jsx`, `Layout.jsx`, `data.js` |
-| **Customer NFC Menu & Basket** | `client/src/Customer.jsx`, `client/src/components/CartContext.jsx`, `CustomerExtras.jsx` |
-| **3D Voice AI Barista (Hasan)** | `client/src/components/Barista3DCanvas.jsx`, `BaristaVoiceAgent.jsx`, `client/api/barista-chat.js`, `client/api/tts.js` |
-| **Staff POS & CRM Terminal** | `client/src/Staff.jsx`, `client/src/honeybun/staff-theme.css`, `client/lib/posReducer.js` |
-| **Optional Express Backend** | `server/` |
+Instead of everyone editing `main` at the same time (which causes overwrites and conflicts), every teammate works on their **own separate feature branch** (like a personal draft copy). When finished, they submit a **Pull Request**, and the Team Lead reviews and merges it safely into `main`.
 
-> **Shared Styling Rule:** If two people need to edit `client/src/honeybun/honeybun.css` or `client/src/App.jsx`, coordinate in group chat first so only one person edits that file at a time.
+### Divide Files by Area (Avoid Merge Conflicts!)
+Assign each group member their own area before starting:
+
+| Area | Primary Files Owned | Example Branch Name |
+| --- | --- | --- |
+| **Public Café Website (Home / Visit / Layout)** | `client/src/honeybun/HomePage.jsx`, `Pages.jsx`, `Layout.jsx`, `data.js` | `ali-home-ui` |
+| **Customer NFC Table Menu & Basket** | `client/src/Customer.jsx`, `client/src/components/CartContext.jsx`, `CustomerExtras.jsx` | `sara-nfc-menu` |
+| **3D Voice AI Barista (Hasan)** | `client/src/components/Barista3DCanvas.jsx`, `BaristaVoiceAgent.jsx`, `client/api/barista-chat.js`, `client/api/tts.js` | `bilal-voice-ai` |
+| **Staff POS & CRM Terminal** | `client/src/Staff.jsx`, `client/src/honeybun/staff-theme.css`, `client/lib/posReducer.js` | `hamza-pos` |
+| **Optional Express Backend** | `server/` | `zain-backend` |
+
+> **Shared files (`client/src/honeybun/honeybun.css`, `client/src/App.jsx`):** Let the group chat know before editing these so only one person edits them at a time.
 
 ---
 
-## Part 3: Copy-Paste Antigravity Prompts for Group Members
+## 3. Automatic Antigravity Prompts for Group Members
 
-Group members don't need to memorize Git commands — they can paste these exact prompts straight into **Antigravity**.
+Group members don't need to learn Git commands — just **copy, fill in the brackets, and paste into Antigravity**.
 
-### Prompt 1 — First-Time Project Setup (Run Once on a Teammate's Laptop)
+### Prompt 1 — Automatic First-Time Setup *(Run Once on Each Teammate's Laptop)*
 ```text
-I am joining a team project on GitHub: https://github.com/umer-077/WEB-PROJECT.git
-Please help me set it up cleanly:
-1. Clone the repository into this folder (if not already cloned).
-2. Run `npm run install:all` to install dependencies.
-3. Verify the client builds cleanly (`npm run build` inside `client/`).
-4. Start the local preview (`npm run dev:client`) or tell me the exact command to open it in my browser.
+I am a team member setting up our GitHub project for the first time:
+Repository: https://github.com/umer-077/WEB-PROJECT.git
+
+Please do all of the following automatically:
+1. Check if Git and Node.js are installed.
+2. Clone https://github.com/umer-077/WEB-PROJECT.git into this workspace (if not already cloned).
+3. Run `npm run install:all` inside the project root.
+4. Run `npm run build` inside `client/` to verify everything compiles cleanly.
+5. Tell me the exact command to start the local website preview (`npm run dev:client`) and what URL to open.
 Do NOT modify any code files yet.
 ```
 
-*(Note: If a teammate needs AI voice chat or Staff POS login locally, the Team Lead sends them the needed keys privately via WhatsApp — never on GitHub — and they paste them into a new local file `client/.env.local` following `client/.env.example`.)*
+> **Local Secrets Note:** Because `.env.local` is hidden from GitHub for security, basic pages work out-of-the-box. If a teammate needs AI Voice Barista or Staff POS login locally, the Team Lead shares only those keys privately (WhatsApp) and the teammate places them in `client/.env.local` using `client/.env.example` as a guide.
 
 ---
 
-### Prompt 2 — Starting a New Task / Making Edits (Use Every Time!)
-Teammates replace `[YOUR-NAME]`, `[SHORT-TASK]`, and `[DESCRIBE TASK]` before pasting:
+### Prompt 2 — Automatic End-to-End Task Prompt *(Use Every Time You Make Changes!)*
+Replace `[YOUR-NAME]`, `[SHORT-TASK]`, and `[DESCRIBE YOUR TASK]`, then paste into Antigravity:
 
 ```text
-Follow our team workflow strictly before editing any code:
-1. Check `git status` to make sure there are no leftover unsaved changes.
-2. Switch to `main` (`git checkout main`) and pull the latest team code (`git pull origin main`).
-3. Create a brand new branch named `[YOUR-NAME]-[SHORT-TASK]` (example: `ali-home-banner`).
-4. NEVER push or commit directly to `main`. NEVER touch or commit `.env`, `.env.local`, or API keys.
-5. Only edit the files strictly needed for this task — do not refactor unrelated files.
+Follow our team workflow in TEAM_COLLABORATION_GUIDE.md automatically and strictly:
 
-My task is:
-[DESCRIBE EXACTLY WHAT YOU WANT BUILT OR FIXED]
+STEP 1 — Sync & Create My Draft Branch:
+- Run `git status` to make sure there are no leftover uncommitted files.
+- Switch to `main` (`git checkout main`) and pull the latest approved code (`git pull origin main`).
+- Create and switch to a new branch named `[YOUR-NAME]-[SHORT-TASK]` (example: `ali-menu-fix`).
+- NEVER commit or push directly to `main`.
 
-After making the edits:
-6. Run `npm run build` inside `client/` to make sure there are zero build errors.
-7. Show me `git status` and a short summary of every file you changed.
-8. Wait for my confirmation before committing and pushing my branch.
+STEP 2 — Do My Task:
+[DESCRIBE YOUR TASK CLEARLY HERE]
+- Only modify files strictly required for this task. Do NOT refactor unrelated files.
+- NEVER hardcode API keys, tokens, passwords, or personal emails in any file, and NEVER touch `.env*` files.
+
+STEP 3 — Verify & Check Safety:
+- Run `npm run build` inside `client/` and fix any errors until the build succeeds cleanly.
+- Check `git status` and `git diff --stat` to confirm ZERO `.env*` files or secrets are staged.
+- Show me a short summary of every file changed and wait for me to say "push" (or let me preview it locally first).
 ```
 
 ---
 
-### Prompt 3 — Uploading Changes for Review (After Testing Locally)
-Once the teammate tests their work on `http://localhost:5173` and likes it:
+### Prompt 3 — Automatically Commit, Push & Generate Pull Request Link
+After checking the changes in your browser (`http://localhost:5173`), paste this into Antigravity:
 
 ```text
-Everything looks good in my browser. Please:
-1. Verify we are on my feature branch (NOT `main`).
-2. Verify `git status` has ZERO `.env*` files, secrets, or unintended files.
-3. Stage my changes (`git add .`), commit with a clear message describing what we changed, and push my branch (`git push -u origin HEAD`).
-4. Give me the direct GitHub Pull Request link so I can submit it for the Team Lead to review.
+The changes look great. Please finish submitting my work automatically:
+1. Confirm we are on my feature branch (NOT `main`).
+2. Confirm `git status` contains ZERO `.env*` files, secrets, or unintended files.
+3. Stage my files (`git add .`), create a clear commit describing what changed, and push my branch (`git push -u origin HEAD`).
+4. Give me the exact clickable GitHub Pull Request URL (`https://github.com/umer-077/WEB-PROJECT/compare/main...<my-branch>?expand=1`) so I can open my Pull Request in one click.
 ```
-
-Then the teammate opens that GitHub link and clicks the green **"Create pull request"** button.
 
 ---
 
-### Prompt 4 — Making Fixes After the Team Lead Leaves Review Comments
-If the Team Lead asks for a change on the Pull Request:
+### Prompt 4 — Applying Fixes After Team Lead Review
+If the Team Lead requests edits on your Pull Request:
 
 ```text
-The Team Lead reviewed my Pull Request on branch `[MY-BRANCH-NAME]` and requested these changes:
+The Team Lead reviewed my Pull Request on branch `[MY-BRANCH-NAME]` and asked for these fixes:
 [PASTE THE TEAM LEAD'S FEEDBACK HERE]
 
 Please:
-1. Make sure we are on branch `[MY-BRANCH-NAME]`.
-2. Apply only the requested fixes.
-3. Verify `npm run build` inside `client/` passes.
-4. Commit and push the update to `[MY-BRANCH-NAME]` (the existing Pull Request will update automatically).
+1. Ensure we are on branch `[MY-BRANCH-NAME]` (NOT `main`).
+2. Make only the requested changes.
+3. Run `npm run build` inside `client/` to verify it passes.
+4. Commit and push the update to `[MY-BRANCH-NAME]` (this updates my existing Pull Request automatically).
 ```
 
 ---
 
-### Prompt 5 — If a Teammate Hits a Merge Conflict
+### Prompt 5 — Automatic Merge Conflict Fix
 If GitHub says *"This branch has conflicts that must be resolved"*:
 
 ```text
 My branch `[MY-BRANCH-NAME]` has a merge conflict with `main`.
-Please:
-1. Fetch the latest `main` (`git fetch origin main`).
-2. Merge `origin/main` into my current branch (`git merge origin/main`).
-3. Inspect every conflicted file carefully — keep both the latest `main` work AND my new changes without deleting anyone's features.
-4. Run `npm run build` in `client/` to verify everything builds cleanly.
-5. Show me what you resolved, then commit and push my branch.
+Please fix it automatically without losing anyone's work:
+1. Run `git fetch origin main` and `git merge origin/main` while on `[MY-BRANCH-NAME]`.
+2. Inspect every conflict marker carefully and keep BOTH the latest `main` changes AND my new changes.
+3. Run `npm run build` inside `client/` to verify zero syntax or build errors.
+4. Show me a summary of what you resolved, then commit and push my branch.
 ```
 
 ---
 
-## Part 4: Copy-Paste Antigravity Prompts for the Team Lead (Reviewing & Merging)
+## 4. How Pull Requests, Notifications & Team Lead Review Work
 
-### Lead Prompt A — Automated AI Review Before Clicking Merge
-When a teammate submits a Pull Request (for example from branch `ali-home-banner`), paste this into **your** Antigravity:
+![How Pull Requests and Reviews Work on GitHub](docs/images/03-pull-request-review.jpg)
+
+### How a Teammate Opens a Pull Request (2 Clicks)
+1. Click the Pull Request link Antigravity prints after **Prompt 3** (or open `https://github.com/umer-077/WEB-PROJECT` and click the green **`Compare & pull request`** button in the yellow banner).
+2. Add a clear title (e.g. `"Updated cafe hero banner"`) and click the green **`Create pull request`** button.
+3. Paste the Pull Request link into the group chat so the Team Lead sees it immediately.
+
+### How the Team Lead Knows a Pull Request Arrived
+- **GitHub Email** sent automatically to your inbox.
+- **GitHub Bell Icon 🔔** (top right) lights up with a blue dot.
+- **`Pull requests` tab** on `https://github.com/umer-077/WEB-PROJECT` shows a counter badge (e.g., `Pull requests 1`).
+
+---
+
+### Team Lead Prompt A — Automatic AI Audit Before Merging *(Paste Into Your Antigravity!)*
+Replace `[BRANCH-NAME]` with the teammate's branch shown on the Pull Request (e.g. `ali-home-ui`):
 
 ```text
-A teammate submitted a Pull Request from branch `[BRANCH-NAME]` (example: `ali-home-banner`).
-Before I approve and merge it on GitHub, please audit it thoroughly:
-1. Run `git fetch origin` (do not merge into `main` yet).
-2. Show me the full list of files changed between `origin/main` and `origin/[BRANCH-NAME]` (`git diff --stat origin/main...origin/[BRANCH-NAME]`).
-3. Scan their diff for:
-   - Any leaked API keys, passwords, tokens, personal emails, or `.env` files
-   - Accidental edits to unrelated files or deleted features
-   - Bugs, broken imports, or CSS leaking outside its scope
-4. Temporarily check out `origin/[BRANCH-NAME]` and run `npm run build` inside `client/` to verify it compiles with zero errors, then switch me back to `main`.
-5. Give me a clear verdict: SAFE TO MERGE or NEEDS FIXES (with exact feedback I can paste to my teammate).
+A teammate opened a Pull Request from branch `[BRANCH-NAME]`.
+Before I click Merge on GitHub, please run a full automatic audit:
+1. Run `git fetch origin` (do NOT merge into `main` locally).
+2. Show the exact list of files changed compared to `origin/main` (`git diff --stat origin/main...origin/[BRANCH-NAME]`).
+3. Inspect the diff carefully for:
+   - Any leaked API keys, tokens, passwords, personal emails, or `.env*` files
+   - Accidental edits or deletions in unrelated files
+   - Bugs, broken routes, or CSS bleeding across customer/staff pages
+4. Check out `origin/[BRANCH-NAME]` temporarily, run `npm run build` inside `client/` to verify it builds with zero errors, and switch me cleanly back to `main`.
+5. Give me a clear verdict:
+   - **SAFE TO MERGE** (short summary of what they built), OR
+   - **NEEDS FIXES** (exact bullet list I can copy-paste back to my teammate).
 ```
 
-### Lead Prompt B — Testing a Teammate's Branch Live in Your Browser
+### Team Lead Prompt B — Preview Teammate's Branch Live in Your Browser *(Optional)*
 ```text
-Switch my local workspace to teammate branch `[BRANCH-NAME]` (`git fetch origin` then `git checkout [BRANCH-NAME]`) so I can preview their changes in my browser. Tell me when it's ready, and when I'm done I'll ask you to switch back to `main`.
+Fetch and switch my local folder to teammate branch `[BRANCH-NAME]` (`git fetch origin` and `git checkout [BRANCH-NAME]`) so I can preview it live in my browser. Tell me when it's ready, and when I finish testing I'll ask you to switch back to `main`.
 ```
 
-### How to Finish Approving on GitHub (3 Clicks)
-1. Open **`https://github.com/umer-077/WEB-PROJECT/pulls`** and click the teammate's Pull Request.
-2. Glance at the **Files changed** tab (green `+` = added, red `-` = removed).
-3. Click the green **Merge pull request** → **Confirm merge** → (optional) click **Delete branch** to keep things tidy.
-4. On your laptop, update your local `main` branch:
+### Merging Approved Changes (3 Clicks on GitHub)
+1. Open **`https://github.com/umer-077/WEB-PROJECT/pulls`** and open the teammate's Pull Request.
+2. Check the **Files changed** tab (green `+` = added, red `-` = removed).
+3. Click the green **`Merge pull request`** → **`Confirm merge`** → *(optional)* click **`Delete branch`**.
+4. Sync your own laptop with the newly merged `main`:
    ```powershell
+   Set-Location "D:\zed projects\web project"
    git checkout main
    git pull origin main
    ```
 
 ---
 
-## Part 5: Golden Security Rules (Never Break These!)
-1. **Never upload folders using GitHub's website "Upload files" button** — always push via Git/Antigravity so `.gitignore` protects secret files.
-2. **Never put real API keys or passwords inside `.js`, `.jsx`, `.md`, or `.html` files** — put them only in `.env.local` (for local testing) and **Vercel → Settings → Environment Variables** (for the live site).
-3. **Always run `git pull` before starting new work** and always work on your own branch, never directly on `main`.
-4. **Never commit `CONFIDENTIAL_DATA_DO_NOT_UPLOAD.md` or `.env.local`** — both are ignored by `.gitignore`.
+## 5. Golden GitHub & Secret Safety Rules (Read Once, Never Break!)
+
+![Team GitHub Safety Rules: DO vs DON'T](docs/images/04-security-do-and-dont.jpg)
+
+1. **NEVER drag-and-drop folders onto GitHub's website ("Upload files")** — it ignores `.gitignore` and tries to upload `.env.local` and `node_modules`. Always push via **Antigravity** or **Git CLI**.
+2. **NEVER push directly to `main`** — always work on your own branch and open a Pull Request.
+3. **NEVER paste API keys, database secrets, or real passwords into code or markdown files** — store them only in local `.env.local` (ignored by Git) and **Vercel → Project Settings → Environment Variables**.
+4. **NEVER click `"Allow Secret"`** if GitHub ever shows a Secret Scanning popup — click **`Cancel`**, remove the secret file, and tell the Team Lead immediately.
