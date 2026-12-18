@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Brew House — Live Order Queue TV Board (jQuery + AJAX)</title>
+  <meta name="description" content="Live cafe TV order status board powered by jQuery and AJAX JSON polling." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=Gochi+Hand&display=swap" />
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --paper: #fbf6ea;
+      --paper-deep: #f3ead5;
+      --white: #fffdf8;
+      --ink: #33201a;
+      --ink-soft: #5c433a;
+      --butter: #f7c95c;
+      --sky: #bfdbe8;
+      --mint: #cce3d0;
+      --peach: #f6cfc4;
+      --berry: #b83a26;
+      --big: 'Bricolage Grotesque', 'Trebuchet MS', sans-serif;
+      --hand: 'Gochi Hand', 'Comic Sans MS', cursive;
+      --border: 3px solid var(--ink);
+      --radius-card: 20px 26px 18px 28px;
+      --radius-sketch: 255px 18px 225px 18px / 18px 225px 18px 255px;
+      --shadow: 6px 6px 0 var(--ink);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 10% 10%, rgba(247, 201, 92, 0.28) 0, transparent 28%),
+        radial-gradient(circle at 90% 12%, rgba(191, 219, 232, 0.34) 0, transparent 26%),
+        var(--paper);
+      color: var(--ink);
+      font-family: var(--big);
+      padding: 20px;
+    }
+
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.8); } }
+    @keyframes readyPop { 0% { transform: scale(.92); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+    @keyframes steamWob { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+
+    .tv-wrap { max-width: 1360px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+
+    .tv-header {
+      background: var(--sky);
+      border: var(--border);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow);
+      padding: 18px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .tv-brand { display: flex; align-items: center; gap: 14px; }
+    .tv-cup {
+      width: 56px; height: 56px;
+      display: grid; place-items: center;
+      background: var(--butter);
+      border: 2.5px solid var(--ink);
+      border-radius: 46% 54% 48% 52% / 52% 44% 56% 48%;
+      box-shadow: 3px 3px 0 var(--ink);
+      animation: steamWob 3.8s ease-in-out infinite alternate;
+    }
+    .tv-brand h1 { margin: 0; font: 2.6rem/0.95 var(--hand); }
+    .tv-brand p { margin: 4px 0 0; font-size: .92rem; color: var(--ink-soft); font-weight: 700; }
+
+    .tv-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 14px;
+      border: 2.5px solid var(--ink);
+      border-radius: 999px;
+      background: var(--white);
+      font-weight: 800; font-size: .88rem;
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+    .live-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #2f9e59; border: 1.5px solid var(--ink);
+      animation: pulse 1.8s infinite;
+    }
+    .live-dot.offline { background: var(--berry); }
+    .btn {
+      padding: 8px 15px;
+      border: 2.5px solid var(--ink);
+      border-radius: var(--radius-sketch);
+      background: var(--butter);
+      color: var(--ink);
+      font: 800 .86rem var(--big);
+      cursor: pointer;
+      box-shadow: 3px 3px 0 var(--ink);
+      text-decoration: none;
+    }
+    .btn:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--ink); }
+    .btn-white { background: var(--white); }
+    .btn-ink { background: var(--ink); color: var(--paper); box-shadow: 3px 3px 0 var(--butter); }
+
+    .status-strip {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      padding: 10px 18px;
+      background: var(--ink); color: var(--paper);
+      border: var(--border); border-radius: 16px;
+      font: 1.25rem var(--hand);
+    }
+    .status-strip span strong { color: var(--butter); }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px;
+      align-items: start;
+    }
+    .queue-col {
+      background: var(--white);
+      border: var(--border);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      min-height: 62vh;
+    }
+    .queue-col.ready-col { background: var(--mint); }
+    .col-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 14px; margin-bottom: 16px;
+      border-bottom: 2.5px dashed rgba(51, 32, 26, 0.28);
+    }
+    .col-head h2 { margin: 0; font: 2.4rem/1 var(--hand); }
+    .col-badge {
+      min-width: 42px; height: 42px; padding: 0 12px;
+      border: 2.5px solid var(--ink); border-radius: 999px;
+      background: var(--butter);
+      display: inline-grid; place-items: center;
+      font: 1.5rem/1 var(--hand); font-weight: 800;
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+    .ready-col .col-badge { background: var(--berry); color: var(--white); }
+
+    .ticket-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .ticket-card {
+      background: var(--paper);
+      border: 2.5px solid var(--ink);
+      border-radius: 16px 20px 14px 18px;
+      padding: 16px;
+      box-shadow: 4px 4px 0 var(--ink);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .ticket-card.stage-preparing { background: var(--butter); }
+    .ticket-card.stage-ready { background: var(--white); animation: readyPop .45s ease; }
+    .ticket-num { font: 2.1rem/1 var(--hand); color: var(--ink); }
+    .ready-col .ticket-num { color: var(--berry); }
+    .ticket-meta { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: .88rem; }
+    .tag {
+      padding: 2px 10px;
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      background: var(--white);
+      font-size: .75rem; font-weight: 800;
+    }
+    .ready-col .tag { background: var(--butter); }
+
+    .empty-msg {
+      text-align: center; padding: 48px 16px;
+      color: var(--ink-soft);
+      border: 2px dashed rgba(51, 32, 26, 0.25);
+      border-radius: 16px;
+      font: 1.5rem var(--hand);
+    }
+
+    @media (max-width: 860px) {
+      .board-grid { grid-template-columns: 1fr; }
+      .tv-brand h1 { font-size: 2rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="tv-wrap">
+    <header class="tv-header">
+      <div class="tv-brand">
+        <span class="tv-cup" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 100 100" fill="none" stroke="#33201a" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+            <path fill="#fffdf8" d="M18 42h52q2 44-26 45Q16 86 18 42Z"/>
+            <path d="M70 50c24-4 22 30-5 25M12 93q34 5 68-1M32 30q-8-10 0-20M50 30q-8-10 0-22"/>
+            <path d="M32 58q4-5 8 0M50 58q4-5 8 0M36 70q9 10 18 0"/>
+            <path stroke="#b83a26" d="M24 68h5M62 68h5"/>
+          </svg>
+        </span>
+        <div>
+          <h1>Brew House — Live Order Queue</h1>
+          <p>jQuery + AJAX real-time cafe display · No page refresh needed</p>
+        </div>
+      </div>
+      <div class="tv-controls">
+        <span class="pill"><i class="live-dot" id="connDot"></i> <span id="connLabel">Connecting…</span></span>
+        <span class="pill" id="clockPill">--:--:--</span>
+        <button class="btn btn-white" type="button" id="demoModeBtn">Demo Mode: OFF</button>
+        <button class="btn" type="button" id="refreshNowBtn">↻ Refresh Now</button>
+        <a class="btn btn-ink" href="/ops-terminal/pos">Staff Board ↗</a>
+      </div>
+    </header>
+
+    <div class="status-strip">
+      <span>✦ Tap your table NFC tag to order · Watch your order number move to <strong>READY</strong></span>
+      <span id="lastSyncText">Last AJAX poll: waiting…</span>
+    </div>
+
+    <main class="board-grid">
+      <section class="queue-col" aria-labelledby="prepHeading">
+        <div class="col-head">
+          <h2 id="prepHeading">Now Preparing</h2>
+          <span class="col-badge" id="prepCount">0</span>
+        </div>
+        <div class="ticket-grid" id="prepGrid"></div>
+      </section>
+
+      <section class="queue-col ready-col" aria-labelledby="readyHeading">
+        <div class="col-head">
+          <h2 id="readyHeading">Ready for Pickup / Serving</h2>
+          <span class="col-badge" id="readyCount">0</span>
+        </div>
+        <div class="ticket-grid" id="readyGrid"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    $(function () {
+      var params = new URLSearchParams(window.location.search);
+      var defaultApi = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+        ? 'http://localhost:4000'
+        : window.location.origin;
+      var apiBase = (params.get('api') || defaultApi).replace(/\/$/, '');
+      var demoMode = params.get('demo') === '1';
+      var knownReadyIds = {};
+      var demoStep = 0;
+
+      var demoSamples = [
+        [
+          { id: 'd1', orderNumber: 'BH-1041', tableNumber: 12, status: 'received', createdAt: new Date(Date.now() - 3 * 60000).toISOString() },
+          { id: 'd2', orderNumber: 'BH-1040', tableNumber: 4,  status: 'preparing', createdAt: new Date(Date.now() - 8 * 60000).toISOString() },
+          { id: 'd3', orderNumber: 'BH-1038', tableNumber: 1,  status: 'ready', createdAt: new Date(Date.now() - 14 * 60000).toISOString() },
+        ],
+        [
+          { id: 'd1', orderNumber: 'BH-1041', tableNumber: 12, status: 'preparing', createdAt: new Date(Date.now() - 4 * 60000).toISOString() },
+          { id: 'd4', orderNumber: 'BH-1042', tableNumber: 7,  status: 'received', createdAt: new Date(Date.now() - 1 * 60000).toISOString() },
+          { id: 'd2', orderNumber: 'BH-1040', tableNumber: 4,  status: 'ready', createdAt: new Date(Date.now() - 9 * 60000).toISOString() },
+          { id: 'd3', orderNumber: 'BH-1038', tableNumber: 1,  status: 'ready', createdAt: new Date(Date.now() - 15 * 60000).toISOString() },
+        ]
+      ];
+
+      function updateClock() {
+        $('#clockPill').text(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      }
+      updateClock();
+      setInterval(updateClock, 1000);
+
+      function minsAgo(iso) {
+        if (!iso) return 'Just now';
+        var ts = new Date(iso).getTime();
+        if (isNaN(ts)) return 'Just now';
+        var mins = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+        return mins < 1 ? 'Just now' : mins + 'm ago';
+      }
+
+      var sharedAudioCtx = null;
+      function playReadyDing() {
+        try {
+          var AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+            sharedAudioCtx = new AudioCtx();
+          }
+          if (sharedAudioCtx.state === 'suspended') {
+            sharedAudioCtx.resume().catch(function () {});
+          }
+          var ctx = sharedAudioCtx;
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(820, ctx.currentTime);
+          gain.gain.setValueAtTime(0.07, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(); osc.stop(ctx.currentTime + 0.26);
+        } catch (e) { /* browser autoplay restriction */ }
+      }
+
+      function buildTicketCard(order) {
+        var stage = String(order.status || 'received').toLowerCase();
+        var $card = $('<article>', { 'class': 'ticket-card stage-' + stage }).hide();
+        $('<div>', { 'class': 'ticket-num' }).text(order.orderNumber || ('#' + order.id)).appendTo($card);
+        var $meta = $('<div>', { 'class': 'ticket-meta' });
+        $('<span>').text(order.tableNumber ? 'Table #' + order.tableNumber : 'Walk-in').appendTo($meta);
+        $('<span>', { 'class': 'tag' }).text(stage === 'ready' ? 'READY!' : stage === 'preparing' ? 'BREWING' : 'RECEIVED').appendTo($meta);
+        $meta.appendTo($card);
+        $('<small>', { css: { color: '#5c433a', fontWeight: 700 } }).text('Placed ' + minsAgo(order.createdAt || order.updatedAt)).appendTo($card);
+        return $card;
+      }
+
+      function renderQueue(orders, sourceLabel) {
+        var prep = [];
+        var ready = [];
+        var newlyReady = false;
+
+        $.each(orders, function (_, o) {
+          var st = String(o.status || '').toLowerCase();
+          if (st === 'ready') {
+            ready.push(o);
+            if (!knownReadyIds[o.id]) {
+              knownReadyIds[o.id] = true;
+              newlyReady = true;
+            }
+          } else if (st === 'received' || st === 'preparing') {
+            prep.push(o);
+          }
+        });
+
+        $('#prepCount').text(prep.length);
+        $('#readyCount').text(ready.length);
+
+        var $prepGrid = $('#prepGrid').empty();
+        if (!prep.length) {
+          $('<div>', { 'class': 'empty-msg', css: { gridColumn: '1 / -1' } }).text('No orders waiting — baristas are ready!').appendTo($prepGrid);
+        } else {
+          $.each(prep, function (_, o) { buildTicketCard(o).appendTo($prepGrid).fadeIn(240); });
+        }
+
+        var $readyGrid = $('#readyGrid').empty();
+        if (!ready.length) {
+          $('<div>', { 'class': 'empty-msg', css: { gridColumn: '1 / -1' } }).text('Orders will appear here as soon as they are ready.').appendTo($readyGrid);
+        } else {
+          $.each(ready, function (_, o) { buildTicketCard(o).appendTo($readyGrid).slideDown(260); });
+        }
+
+        if (newlyReady) playReadyDing();
+        $('#lastSyncText').text('Last AJAX poll (' + sourceLabel + '): ' + new Date().toLocaleTimeString());
+      }
+
+      function fetchQueue() {
+        if (demoMode) {
+          $('#connDot').removeClass('offline');
+          $('#connLabel').text('Demo Mode Active');
+          $('#demoModeBtn').text('Demo Mode: ON');
+          renderQueue(demoSamples[demoStep % demoSamples.length], 'jQuery Demo');
+          demoStep += 1;
+          return;
+        }
+        $('#demoModeBtn').text('Demo Mode: OFF');
+        var explicitApi = params.get('api');
+        var primaryUrl = explicitApi
+          ? apiBase + '/api/orders/queue/public'
+          : window.location.origin + '/api/pos-sync?scope=queue';
+        var fallbackUrl = explicitApi
+          ? window.location.origin + '/api/pos-sync?scope=queue'
+          : apiBase + '/api/orders/queue/public';
+
+        $.ajax({
+          url: primaryUrl,
+          method: 'GET',
+          dataType: 'json',
+          timeout: 4500,
+          success: function (data) {
+            $('#connDot').removeClass('offline');
+            $('#connLabel').text('Live AJAX Connected');
+            renderQueue(Array.isArray(data.orders) ? data.orders : [], explicitApi ? 'Live JSON API' : 'Live Cloud POS');
+          },
+          error: function () {
+            $.ajax({
+              url: fallbackUrl,
+              method: 'GET',
+              dataType: 'json',
+              timeout: 4500,
+              success: function (data) {
+                $('#connDot').removeClass('offline');
+                $('#connLabel').text('Live AJAX Connected');
+                renderQueue(Array.isArray(data.orders) ? data.orders : [], 'Live JSON API');
+              },
+              error: function () {
+                $('#connDot').addClass('offline');
+                $('#connLabel').text('API Offline — click Demo Mode');
+                $('#lastSyncText').text('API unreachable at ' + primaryUrl);
+              }
+            });
+          }
+        });
+      }
+
+      $('#refreshNowBtn').on('click', fetchQueue);
+      $('#demoModeBtn').on('click', function () {
+        demoMode = !demoMode;
+        fetchQueue();
+      });
+
+      fetchQueue();
+      setInterval(fetchQueue, 4000);
+    });
+  </script>
+</body>
+</html>

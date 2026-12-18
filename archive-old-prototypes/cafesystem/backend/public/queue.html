@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Brew House — Live Order Queue</title>
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #fbf6ea; color: #33201a; padding: 28px; }
+    .card { max-width: 720px; margin: 40px auto; background: #fffdf8; border: 2.5px solid #33201a; border-radius: 20px; padding: 24px; box-shadow: 5px 5px 0 #33201a; }
+    h1 { margin: 0 0 8px; }
+    .pill { display: inline-block; background: #f7c95c; border: 2px solid #33201a; border-radius: 999px; padding: 4px 12px; font-weight: 700; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="pill">Stage 1 Connected</span>
+    <h1>Brew House — Live TV Queue Board</h1>
+    <p id="status">Checking backend connection via jQuery AJAX...</p>
+  </main>
+  <script>
+    $.ajax({ url: '/api/public/health', method: 'GET' })
+      .done(function (data) {
+        $('#status').text('Backend online: ' + data.service + ' (Full animated Preparing/Ready TV board will be built in Stage 8).');
+      })
+      .fail(function () {
+        $('#status').text('Waiting for backend API on /api/public/health...');
+      });
+  </script>
+</body>
+</html>

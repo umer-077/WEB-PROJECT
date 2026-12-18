@@ -1,0 +1,135 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Brew House Coffee</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700;12..96,800&family=Gochi+Hand&display=swap">
+<style>
+/* sketchbook cafe: left aligned split hero, category sidebar beside a card grid, mirrored launch panel */
+:root{--paper:#fbf6ea;--ink:#33201a;--butter:#f7c95c;--sky:#bfdbe8;--berry:#b83a26;--white:#fffdf8;color-scheme:light;
+--big:'Bricolage Grotesque','Trebuchet MS',sans-serif;--hand:'Gochi Hand','Comic Sans MS',cursive}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--big)}
+.wrap{max-width:1140px;margin:auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer;color:inherit}:focus-visible{outline:3px dashed var(--berry);outline-offset:3px}svg{display:block}
+h1,h2,h3{line-height:1;margin:0}
+.btn,.solid,.cart,.pills button,.icon{border:2.5px solid var(--ink);border-radius:255px 18px 225px 18px/18px 225px 18px 255px;background:var(--butter);font-weight:700;padding:9px 22px;box-shadow:3px 3px 0 var(--ink)}
+.btn:active,.solid:active,.cart:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+nav{display:flex;align-items:center;gap:36px;padding-block:18px;flex-wrap:wrap}
+.logo{font:2rem var(--hand);margin-right:auto}.links{display:flex;gap:28px;font-weight:700}.links a:hover{text-decoration:underline wavy var(--berry)}
+.icon{display:flex;gap:8px;align-items:center;background:var(--white);padding:6px 18px}
+.stage{display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:28px;padding-block:24px 56px}
+h1{font-size:clamp(3.4rem,8.6vw,6.8rem);font-weight:800;letter-spacing:-.03em;line-height:.92}
+.welcome{font:2.2rem var(--hand);color:var(--berry);margin:0 0 6px;transform:rotate(-3deg);width:max-content}
+.lead{max-width:40ch;font-size:1.1rem;margin:20px 0 28px}.line{width:min(100%,330px);margin-top:4px}
+.art{position:relative;background:var(--sky);border:2.5px solid var(--ink);border-radius:46% 54% 44% 56%/52% 46% 54% 48%;padding:28px 20px 0}
+#heroPic>*{width:100%;height:440px;object-fit:contain}
+.dd{position:absolute;width:var(--w,70px);pointer-events:none}
+.wob{animation:wob 4s ease-in-out infinite alternate}@keyframes wob{from{rotate:-7deg}to{rotate:7deg}}
+.strip{background:var(--ink);color:var(--paper);display:flex;justify-content:center;flex-wrap:wrap;gap:8px 44px;font:1.5rem var(--hand);padding:10px 16px;}
+#menu{padding-block:68px;position:relative}
+.menuhead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:32px}
+h2{font-size:clamp(2.6rem,5vw,3.6rem);font-weight:800}h2 span{font:400 .75em var(--hand);color:var(--berry);margin-left:12px}
+.board{display:grid;grid-template-columns:190px minmax(0,1fr);gap:30px;align-items:start}
+.side{position:sticky;top:20px}.pills{display:flex;flex-direction:column;gap:12px}
+.pills button{background:var(--white);text-align:left}.pills button[aria-pressed=true]{background:var(--ink);color:var(--paper);box-shadow:3px 3px 0 var(--butter)}
+.side .dd{position:static;width:150px;margin:36px auto 0}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.card{background:var(--white);border:2.5px solid var(--ink);border-radius:18px 24px 16px 26px;padding:12px;display:flex;flex-direction:column;box-shadow:5px 5px 0 var(--ink);transition:transform .2s}
+.card:hover{transform:rotate(-1.2deg) translateY(-4px)}
+.pic{background:var(--sky);border-radius:12px 18px 10px 20px;padding-top:8px}.card:nth-child(3n+2) .pic{background:var(--butter)}.card:nth-child(3n) .pic{background:#f6cfc4}
+.pic>*{width:100%;height:190px;object-fit:contain}
+.card h3{font:1.8rem/1.1 var(--hand);margin-top:12px}.card p{margin:2px 0 0;font-size:.88rem;flex:1}
+.buy{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:14px;font-weight:800;white-space:nowrap}.cart{padding:5px 14px;font-size:.85rem}
+.more{display:block;margin:28px auto 0}
+.launch{background:var(--butter);border-block:2.5px solid var(--ink);padding-block:60px;overflow:hidden}
+.split{display:grid;grid-template-columns:1fr 1.1fr;gap:48px;align-items:center}
+.show{position:relative;background:var(--paper);border:2.5px solid var(--ink);border-radius:300px 300px 24px 24px;padding:42px 20px 14px}
+.show .drink{height:410px;width:100%;object-fit:contain}.coco{position:absolute;left:12px;bottom:8px;width:150px}
+.new b{display:block;font-weight:800}.new i{display:block;font:400 .6em var(--hand);color:var(--berry)}
+.launch h3{font:2.3rem var(--hand);margin:24px 0 6px}.launch p{max-width:44ch;margin:0}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-block:24px}
+.facts div{background:var(--white);border:2.5px dashed var(--ink);border-radius:16px;padding:12px}.facts b{display:block;line-height:1.2}.facts small{font-size:.82rem}
+.price{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:2.2rem;font-weight:800}.price s{font-size:1.1rem;opacity:.6}.price .solid{font-size:1rem;background:var(--white)}
+#delivery{display:flex;align-items:center;gap:36px;padding-block:56px}#delivery p{margin:10px 0 0}#delivery .dd{position:static;width:190px;flex:none}
+footer{background:var(--ink);color:var(--paper);padding-block:28px}footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:center}footer .logo{margin:0}
+dialog{border:2.5px solid var(--ink);border-radius:20px;color:var(--ink);background:var(--paper);width:min(420px,calc(100% - 32px));padding:24px;box-shadow:6px 6px 0 var(--ink)}dialog::backdrop{background:#33201a99}
+dialog ul{list-style:none;padding:0}dialog li{display:flex;justify-content:space-between;gap:10px;padding-block:6px}dialog li button{background:none;border:0;color:var(--berry);text-decoration:underline}
+@media(min-width:1100px){.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}.buy{flex-wrap:wrap}}
+@media(max-width:960px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}}
+@media(max-width:720px){.stage,.board{grid-template-columns:minmax(0,1fr)}.side{position:static}.side .dd{display:none}.pills{flex-direction:row;flex-wrap:wrap;gap:10px}.pills button{padding:6px 14px;font-size:.9rem}
+.links{order:3;width:100%}#heroPic>*{height:340px}#delivery{flex-direction:column;align-items:flex-start}.facts{grid-template-columns:1fr}}
+@media(max-width:480px){.grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+[hidden]{display:none!important}img{max-width:100%}</style></head><body>
+<header id="home">
+<nav class="wrap"><a class="logo" href="#home">Brew House</a><div class="links"><a href="#home">Home</a><a href="#menu">Menu</a><a href="#delivery">Delivery</a></div>
+<button class="icon open" aria-label="Open basket">Basket <span class="n">0</span></button></nav>
+<div class="wrap stage"><div><p class="welcome">Welcome, come on in</p><h1>Order your coffee</h1><svg class="line" style="" viewBox="0 0 270 28" fill="none" stroke="#33201a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18q12-18 24 0t24 0t24 0t24 0t24 0t24 0t24 0t24 0t24 0t24 0t24 0"/></svg>
+<p class="lead">Iced, milky, strong or sweet. Pick your cup and add it to your basket.</p><a class="btn" href="#menu">See the drinks</a></div>
+<div class="art"><div id="heroPic"></div><svg class="dd wob" style="--w:100px;top:4%;left:-2%" viewBox="0 0 100 100" fill="none" stroke="#33201a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="#fffdf8" d="M18 42h52q2 44-26 45Q16 86 18 42Z"/><path d="M70 50c24-4 22 30-5 25M12 93q34 5 68-1M32 32q-10-10 0-22M48 32q-10-12 0-26M62 32q-10-10 0-20M32 58q4-5 8 0M50 58q4-5 8 0M36 70q9 10 18 0"/><path stroke="#b83a26" d="M24 68h5M62 68h5"/></svg><svg class="dd wob" style="--w:54px;top:6%;right:6%" viewBox="0 0 100 100" fill="none" stroke="#33201a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="#f7c95c" d="M50 8Q56 40 92 50Q57 57 50 92Q43 58 8 50Q42 43 50 8Z"/></svg><svg class="dd" style="--w:74px;bottom:14%;left:3%" viewBox="0 0 100 100" fill="none" stroke="#33201a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(32 50 50)"><ellipse cx="50" cy="50" rx="26" ry="38" fill="#a5683c"/><path d="M52 14C30 40 72 60 48 86"/></g><path d="M12 24l10 8M8 46h12M84 76l9 7"/></svg><svg class="dd" style="--w:105px;bottom:8%;right:0" viewBox="0 0 100 100" fill="none" stroke="#33201a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="#e9a54a" d="M8 66C10 36 30 24 50 24s40 12 42 42q-14 4-22-10q-20 12-40 0q-8 14-22 10Z"/><path d="M30 56q-2-18 8-28M70 56q2-18-8-28M44 62q-8-18 0-37M56 62q8-18 0-37"/></svg><svg class="dd wob" style="--w:48px;top:43%;right:7%" viewBox="0 0 100 100" fill="none" stroke="#33201a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="#f6cfc4" d="M50 82C6 56 16 20 36 22q10 1 14 14q5-14 17-14c22 1 28 36-17 60Z"/></svg></div></div></header>
+<div class="strip"><span>Brewed to order</span><span>Hot days, cold cups</span><span>Pick your favourite</span></div>
+<main>
+<section class="wrap" id="menu"><div class="menuhead"><h2>Menu<span>our drinks</span></h2><button class="solid open">My basket (<span class="n">0</span>)</button></div>
+<div class="board"><aside class="side"><div class="pills" id="pills"></div><svg class="dd" style="" viewBox="0 0 100 100" fill="none" stroke="#33201a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 22C40 0 78 22 62 44C46 64 32 28 58 32C82 38 86 62 78 84M64 74l14 12l9-17"/></svg></aside><div><div id="rows"></div><button class="solid more" id="more">More</button></div></div></section>
+<section class="launch"><div class="wrap split"><div class="show"><div id="newPic"></div><div class="coco" id="coco"></div><svg class="dd wob" style="--w:56px;top:18%;left:9%" viewBox="0 0 100 100" fill="none" stroke="#33201a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="#f7c95c" d="M50 8Q56 40 92 50Q57 57 50 92Q43 58 8 50Q42 43 50 8Z"/></svg><svg class="dd" style="--w:60px;bottom:30%;right:5%" viewBox="0 0 100 100" fill="none" stroke="#33201a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(32 50 50)"><ellipse cx="50" cy="50" rx="26" ry="38" fill="#a5683c"/><path d="M52 14C30 40 72 60 48 86"/></g><path d="M12 24l10 8M8 46h12M84 76l9 7"/></svg></div>
+<div><h2 class="new"><i>fresh on the menu</i><b>New drink</b></h2><h3>Iced Latte</h3><p>Espresso poured over cold milk and ice. Smooth and light, with enough coffee to wake you up on a hot day.</p>
+<div class="facts"><div><b>3 syrups</b><small>vanilla, caramel, hazelnut</small></div><div><b>Made with</b><small>espresso, cold milk and ice</small></div><div><b>20% off</b><small>launch offer</small></div></div>
+<div class="price">Rs 600 <s>Rs 750</s><button class="solid" data-n="Iced Latte" data-p="600">Add to cart</button></div></div></div></section>
+<section class="wrap" id="delivery"><svg class="dd" style="" viewBox="0 0 176 100" fill="none" stroke="#33201a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="#b83a26" d="M42 66h66q2-24 28-26l10 26h-8q-6-14-22 0H52Z"/><rect x="38" y="30" width="46" height="34" rx="5" fill="#f7c95c"/><path d="M52 40h16q0 16-8 16t-8-16ZM68 43q8 0 0 8M136 40l-10-26h-14M84 56h18"/><circle cx="52" cy="78" r="13" fill="#fffdf8"/><circle cx="138" cy="78" r="13" fill="#fffdf8"/><path d="M4 44h24M10 58h18M2 72h22M2 94h170"/></svg><div><h2>Delivery</h2><p>Add your delivery areas, timings, charges and order number here.</p></div></section>
+</main>
+<footer><div class="wrap"><span class="logo">Brew House</span><span>Sample menu, prices and offer. Replace with your own.</span></div></footer>
+<dialog id="basket" aria-label="Your basket"><h3>Your basket</h3><ul id="lines"></ul><p><b id="total"></b></p><p><small>Demo only. Orders are not sent yet.</small></p><button class="solid" id="close">Close</button></dialog>
+<script>
+// To use your own photos, put an image link or file path here, e.g. hero:'images/hero.png'
+const PHOTOS={hero:'',new:'',Espresso:'',Americano:'',Latte:'',Macchiato:'','Irish Cream':'','Flat White':'',Lungo:'','Vienna Coffee':''};
+let uid=0;
+function drink(o){const id='d'+(uid++),[a,b,c]=o.c;let s='';
+ const rnd=(i,k)=>{const x=Math.sin(i*91.7+k*13.3+o.seed*7)*9999;return x-Math.floor(x)};
+ const cup='M52 78H188L170 282Q168 296 120 296T70 282Z';
+ s+=`<defs><linearGradient id="${id}l" x1="0" y1="0" x2="0" y2="1"><stop offset=".12" stop-color="${a}"/><stop offset=".5" stop-color="${b}"/><stop offset=".9" stop-color="${c}"/></linearGradient><linearGradient id="${id}s"><stop stop-color="#000" stop-opacity=".28"/><stop offset=".28" stop-color="#fff" stop-opacity=".12"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient><clipPath id="${id}c"><path d="${cup}"/></clipPath><filter id="${id}b" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="4"/></filter></defs>`;
+ s+='<ellipse cx="128" cy="296" rx="68" ry="8" fill="#3a1c05" opacity=".22"/>';
+ if(o.straw)s+='<path d="M140 100L174 6" stroke="#161210" stroke-width="10"/>';
+ s+=`<g clip-path="url(#${id}c)"><rect x="40" y="96" width="160" height="210" fill="url(#${id}l)"/><g filter="url(#${id}b)" fill="none" stroke-linecap="round">`;
+ for(let i=0;i<9;i++){const x=62+rnd(i,1)*112,y=105+rnd(i,2)*110;s+=`<path d="M${x} ${y}c${-22+rnd(i,3)*44} 20 ${-26+rnd(i,4)*52} 38 ${-14+rnd(i,5)*28} ${40+rnd(i,6)*45}" stroke="${i%2?a:c}" stroke-width="${6+rnd(i,7)*12}" opacity=".75"/>`}
+ s+='</g>';
+ if(o.ice)for(let i=0;i<8;i++){const x=62+(i%4)*30+rnd(i,8)*10,y=96+Math.floor(i/4)*34+rnd(i,9)*22;s+=`<rect x="${x}" y="${y}" width="31" height="29" rx="7" transform="rotate(${-28+rnd(i,10)*56} ${x+15} ${y+14})" fill="#fff" fill-opacity=".17" stroke="#fff" stroke-opacity=".5" stroke-width="1.5"/>`}
+ s+=`<rect x="40" y="78" width="160" height="225" fill="url(#${id}s)"/></g><path d="M68 100L82 274" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".35"/><path d="${cup}" fill="#fff" fill-opacity=".05" stroke="#8b7765" stroke-opacity=".5" stroke-width="1.5"/>`;
+ if(o.foam)s+='<path d="M55 97Q54 80 78 82Q92 66 113 76Q132 62 150 76Q172 68 176 83Q190 84 185 97Q120 112 55 97Z" fill="#f3e4cd"/>';
+ if(o.whip)s+='<path d="M58 88C50 68 74 60 88 64C84 44 108 36 118 46C116 26 142 24 140 44C162 36 174 54 160 66C184 62 192 80 180 90Q120 104 58 88Z" fill="#fffaf0" stroke="#e3d3bc"/><path d="M92 65q26 12 66 2M108 48q16 8 30 -2" fill="none" stroke="#e3d3bc" stroke-width="2"/>';
+ if(o.drizzle)s+='<path d="M80 74l22-16 10 18 22-30 8 24 22-12 6 22" fill="none" stroke="#c0741f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>';
+ if(o.foam)for(let i=0;i<22;i++)s+=`<circle cx="${75+rnd(i,11)*92}" cy="${81+rnd(i,12)*12}" r="${.8+rnd(i,13)*1.6}" fill="#8a5326"/>`;
+ s+='<rect x="46" y="73" width="148" height="9" rx="4.5" fill="#fff" fill-opacity=".55" stroke="#8b7765" stroke-opacity=".5"/>';
+ return `<svg viewBox="36 0 168 310" role="img" aria-label="${o.label}">${s}</svg>`}
+const stand='<path d="M-6 300l30-22h192l30 22Z" fill="#d6c8ac"/><rect x="-6" y="300" width="252" height="60" fill="#b9a789"/><g fill="#8d7b60" opacity=".45">'+Array.from({length:70},(_,i)=>`<circle cx="${(i*47)%244}" cy="${304+(i*29)%48}" r="${1+i%3*.6}"/>`).join('')+'</g>';
+function pic(key,o){return PHOTOS[key]?`<img src="${PHOTOS[key]}" alt="${o.label}">`:drink(o)}
+const D=(n,t,p,cat,c,x={})=>({n,t,p,cat,o:{c,label:n,seed:p%37+n.length,ice:1,...x}});
+const drinks=[
+D('Espresso','pure strong coffee over ice',450,['Iced coffee','Classic'],['#6b3010','#2c1104','#180802']),
+D('Americano','espresso and water',480,['Iced coffee','Classic'],['#b36a24','#7a3a0c','#4a2105']),
+D('Latte','espresso, lots of milk, little foam',620,['Milk based','Iced coffee'],['#4a230d','#c49a74','#f4e9da'],{}),
+D('Macchiato','espresso with a little milk foam',590,['Milk based','Classic'],['#6e3a17','#bc8c62','#efdfc8'],{foam:1}),
+D('Irish Cream','coffee, Irish cream syrup and cream',690,['Sweet','Specialty'],['#7a421c','#b98355','#eeddc2'],{foam:1}),
+D('Flat White','espresso with a thin layer of milk foam',600,['Milk based'],['#c89a6d','#b07d51','#99653b'],{ice:1}),
+D('Lungo','long espresso with more water',500,['Classic'],['#8a461b','#52240a','#391604']),
+D('Vienna Coffee','espresso with whipped cream',720,['Specialty','Sweet'],['#f0b65c','#c26f1c','#451d06'],{whip:1,drizzle:1,ice:0})];
+const $=q=>document.querySelector(q);
+$('#heroPic').innerHTML=PHOTOS.hero?`<img src="${PHOTOS.hero}" alt="Iced coffee">`:drink({c:['#a8601f','#d9b084','#e9d2ab'],label:'Iced coffee with foam on a stone block',seed:4,ice:1,foam:1,straw:1}).replace('viewBox="36 0 168 310"','viewBox="-6 0 252 350"').replace('<ellipse cx="128"',m=>stand.replace(/^/,'')+m);
+$('#newPic').innerHTML=pic('new',{c:['#d98a2b','#b86a1d','#4d2207'],label:'Iced latte',seed:9,ice:1,straw:0}).replace(/<(svg|img) /,'<$1 class="drink" ');
+$('#coco').innerHTML='<svg viewBox="0 0 200 110" aria-hidden="true"><ellipse cx="102" cy="100" rx="95" ry="8" fill="#000" opacity=".12"/><circle cx="138" cy="55" r="46" fill="#7a4a26"/><path d="M112 30q22-18 45-4M104 55q10 30 36 38M150 22q24 16 26 44" stroke="#a77449" stroke-width="3" fill="none"/><ellipse cx="62" cy="64" rx="48" ry="40" transform="rotate(-18 62 64)" fill="#6b3d1d"/><ellipse cx="55" cy="60" rx="39" ry="33" transform="rotate(-18 55 60)" fill="#fffdf8"/><ellipse cx="55" cy="60" rx="22" ry="18" transform="rotate(-18 55 60)" fill="#e9e1d3"/></svg>';
+const cards=drinks.map(d=>({...d,html:`<article class="card"><div class="pic">${pic(d.n,d.o)}</div><h3>${d.n}</h3><p>${d.t}</p><div class="buy"><span>Rs ${d.p}</span><button class="cart" data-n="${d.n}" data-p="${d.p}">to cart</button></div></article>`}));
+const cats=['All','Iced coffee','Milk based','Classic','Specialty','Sweet'];let cat='All',expanded=false;
+function render(){$('#pills').innerHTML=cats.map(c=>`<button aria-pressed="${c==cat}" data-cat="${c}">${c=='All'?'All drinks':c.includes('coffee')?c:c+' coffee'}</button>`).join('');
+ const list=cards.filter(d=>cat=='All'||d.cat.includes(cat)),short=window.innerWidth<481&&!expanded&&list.length>4;
+ $('#rows').innerHTML=`<div class="grid">${(short?list.slice(0,4):list).map(d=>d.html).join('')}</div>`;
+ $('#more').hidden=!short}
+render();
+const basket=[];
+function draw(){document.querySelectorAll('.n').forEach(e=>e.textContent=basket.length);$('#lines').innerHTML=basket.map((b,i)=>`<li><span>${b.n}, Rs ${b.p}</span><button data-rm="${i}">Remove</button></li>`).join('');
+ $('#total').textContent=basket.length?'Total: Rs '+basket.reduce((a,b)=>a+b.p,0):'Your basket is empty. Add a drink from the menu.'}
+draw();
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.cat){cat=d.cat;render();$(`[data-cat="${cat}"]`).focus()}
+ if(d.n){basket.push({n:d.n,p:+d.p});draw();const t=b.textContent;if(t!='added'){b.textContent='added';setTimeout(()=>b.textContent=t,900)}}
+ if(d.rm){basket.splice(+d.rm,1);draw()}
+ if(b.classList.contains('open'))$('#basket').showModal();
+ if(b.id=='close')$('#basket').close();
+ if(b.id=='more'){expanded=true;render()}});
+</script>
+</body></html>

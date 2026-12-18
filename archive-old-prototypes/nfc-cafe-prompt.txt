@@ -1,0 +1,53 @@
+You are a senior full-stack engineer. Build a working NFC table ordering system and cafe management dashboard for a coffee shop in Pakistan as a complete university Complex Computing Problem (CCP) project. Build it step by step and give me complete, runnable code, not snippets.
+
+WHAT IT IS
+Each table has an NFC tag. A customer taps their phone on it and the cafe menu opens in their browser, already linked to that table. They can browse the menu, place an order, and reserve a seat. Every order goes straight into a staff dashboard, where the team sees and manages it live. There is no app to install.
+
+TECH STACK (STRICTLY FOLLOW THIS)
+- Frontend: React (JavaScript/JSX with Vite), functional components, props, state, and React Router for client-side routing. Use semantic HTML5 elements (<header>, <nav>, <main>, <section>, <article>, <footer>), HTML5 form validation, and custom CSS3 (Flexbox/Grid responsive layouts, box model, and keyframe animations — no Tailwind).
+- Client–Server Communication: Asynchronous AJAX requests using fetch/Axios passing JSON payloads, plus Socket.IO for live real-time order and status updates without page refreshes.
+- Backend: Node.js and Express.js REST API (GET, POST, PUT, PATCH, DELETE) using Express sessions (express-session + HTTP-only cookies) for staff authentication and state management.
+- Database: MongoDB with Mongoose (collections, documents, references/relationships, indexes, and aggregation queries for analytics).
+- Security & SEO: Apply web security best practices (server-side validation and sanitization, bcrypt password hashing, role-based access control, CORS, Helmet headers, and protection against XSS and NoSQL injection) plus basic SEO meta tags, robots.txt, and sitemap.xml on public pages.
+
+PART 1: CUSTOMER SIDE (mobile first)
+1. NFC entry. Each tag stores a URL like https://domain.com/t/12, where 12 is the table number. Opening it loads the menu via React Router and remembers the table in state/sessionStorage. If the table number is invalid, show a clear error message. Also generate a printable QR code per table as a backup.
+2. Menu. Full cafe menu with categories and a category filter:
+   Hot coffee, Iced coffee, Milk based coffee, Specialty coffee, Tea and chai, Sandwiches, Burgers, Wraps and paninis, Pasta, Breakfast, Desserts and bakery, Cold drinks and shakes, Sides.
+   Each item has a name, short description, price in Rs, photo, and an available switch. Write a seed script that populates MongoDB with at least 8 realistic items per category with sample prices in Rs.
+3. Item options. Size, milk type, extra shot, syrup, add-ons, and a note field (such as "no ice"). Selecting options updates the price dynamically in real time.
+4. Basket and checkout. Edit quantities, see the live total (with tax), add an order note, enter name and phone number (with client- and server-side form validation), and choose pay at counter or pay online (leave online payment as a clear placeholder for now). After ordering, show an order status page that updates live via Socket.IO: Received, Preparing, Ready, Served.
+5. Seat reservation. The customer picks a date, time, number of guests, and optionally a preferred table or area (indoor, outdoor, window). Show only available time slots. Display a confirmation page with a unique booking code.
+6. One-tap table actions to call the waiter or request the bill, sending a live alert to the staff dashboard.
+
+PART 2: STAFF DASHBOARD AND CRM (desktop and tablet)
+1. Session-based login with roles: Owner, Manager, Cashier, Kitchen. Store hashed passwords in MongoDB and use Express sessions with role-based middleware so each role sees and accesses only what it needs.
+2. Live orders board. Columns for New, Preparing, Ready, Served, updated in real time via Socket.IO. Play a sound and show a visible alert for each new order and waiter/bill call. Staff can move orders between stages, cancel an order, and edit an order. Show table number, items, notes, time waiting, and total.
+3. Cashier screen. Staff can punch orders manually for walk-in and phone orders using the same menu. Include print-friendly receipt and kitchen ticket views using CSS @media print.
+4. Menu management. Add, edit, hide, and delete items, categories, options, prices, and photos without touching code. Mark items out of stock in one click.
+5. Tables and NFC. Add and remove tables, see which tables are occupied, and generate the NFC URL and printable QR code for each table.
+6. Reservations. Calendar and list view. Confirm, reschedule, cancel, and mark as arrived or no-show. Block out times when the cafe is closed.
+7. CRM. Save customers automatically from their name and phone number. Show their order history, total spend, visit count, favorite items, and last visit. Allow tags and notes, search and filter, and export to CSV.
+8. Analytics dashboard. Use MongoDB aggregation pipelines for today's sales, order count, average order value, top-selling items, busiest hours, sales by category, sales over time, and returning vs. new customers, with a date range filter.
+9. Settings. Cafe name, logo, opening hours, tax percentage, currency (Rs), and reservation rules.
+
+DATABASE
+Design the full MongoDB schema using Mongoose: models, fields, validation rules, embedded subdocuments vs. ObjectId references, and indexes. Include a standalone seed script (seed.js) that creates default staff accounts (one per role), sample tables, cafe settings, and all 13 menu categories with at least 8 items each.
+
+DESIGN
+Friendly, warm, hand-drawn look built with clean custom CSS3 (CSS variables, responsive media queries, and smooth CSS animations). Cream background, butter yellow, sky blue, and berry red accents, rounded sketchy borders, and lightweight SVG doodle illustrations of cups, beans, and croissants. Large readable typography, big tap targets, and fast loading on weak mobile data. The customer side must work well on a small phone. The dashboard must be clear and calm, with no clutter.
+
+RULES
+1. Ask me up to 5 short questions first only if something blocks you. Otherwise, make sensible choices and tell me what you chose.
+2. Give a clear folder structure (separate client/ and server/ folders), then write every file in full.
+3. Give exact setup steps: installing dependencies, setting up MongoDB (local or MongoDB Atlas), configuring .env files, running the seed script, running locally, and deploying (e.g., Render/Railway for backend and Vercel/Netlify for frontend).
+4. Explain how to program the NFC tags, which mobile app to use, and what exact URL to write on them.
+5. Validate and sanitize all inputs on both the client and server, and handle loading, empty, and error states cleanly.
+6. Do not skip features. Build in this order and tell me when to say "continue":
+   (1) Project structure, Express/MongoDB setup, Mongoose models, and seed script
+   (2) Auth/sessions, security middleware, and REST API + Socket.IO server
+   (3) Customer-side React app (NFC entry, menu, options, basket, live status, reservations)
+   (4) Staff dashboard (live orders board, cashier/print tickets, menu & table/NFC management)
+   (5) Reservations management, CRM, analytics dashboard, and settings
+   (6) Polish, SEO tags, deployment guide, and NFC tag setup
+7. At the end, list what is still a placeholder (such as online payments), what to add next, and provide a brief Viva/CCP summary covering the system architecture, database relationships, REST API endpoints, and web security mitigations used.

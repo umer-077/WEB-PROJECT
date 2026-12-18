@@ -1,0 +1,41 @@
+:root {
+  --cream: #fbf6ea;
+  --paper: #fffdf8;
+  --ink: #33201a;
+  --ink-soft: #63483e;
+  --butter: #f7c95c;
+  --sky: #bfdbe8;
+  --berry: #b83a26;
+  --mint: #cce3d0;
+  --peach: #f6cfc4;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: var(--cream);
+  color: var(--ink);
+  min-height: 100vh;
+}
+.shell {
+  max-width: 780px;
+  margin: 32px auto;
+  padding: 0 16px;
+}
+.sketch-card {
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 22px 26px 20px 24px;
+  padding: 24px;
+  box-shadow: 5px 5px 0 var(--ink);
+}
+.pill {
+  display: inline-block;
+  background: var(--butter);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-weight: 700;
+  font-size: 0.85rem;
+}

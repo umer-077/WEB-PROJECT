@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /ops-terminal/
+Disallow: /staff/
+Disallow: /order/
+Disallow: /api/
+
+Sitemap: https://brew-house-cafe-sigma.vercel.app/sitemap.xml

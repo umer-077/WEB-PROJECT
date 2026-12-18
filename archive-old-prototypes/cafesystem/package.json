@@ -1,0 +1,19 @@
+{
+  "name": "cafesystem",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Brew House Pakistan — 3-App NFC Cafe System (backend + customer_app + manager_app Electron desktop)",
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "dev:backend": "npm run dev --prefix backend",
+    "dev:customer": "npm run dev --prefix customer_app",
+    "dev:manager": "npm run dev --prefix manager_app",
+    "dev": "npx concurrently -n API,CUST,MGR -c cyan,yellow,green \"npm run dev:backend\" \"npm run dev:customer\" \"npm run dev:manager\"",
+    "build": "npm run build --prefix customer_app && npm run build --prefix manager_app",
+    "dist": "npm run dist --prefix manager_app"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
