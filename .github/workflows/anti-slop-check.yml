@@ -1,0 +1,25 @@
+name: Anti-Slop Design Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  impeccable-detect:
+    name: Impeccable Detect (client)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run Impeccable anti-slop detector
+        run: npx --yes impeccable detect --github client
