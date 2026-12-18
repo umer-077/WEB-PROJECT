@@ -69,7 +69,10 @@ I am a team member setting up our GitHub project for the first time:
 Repository: https://github.com/umer-077/WEB-PROJECT.git
 
 Please do all of the following automatically and prevent common beginner errors:
-1. Check if Git and Node.js are installed.
+1. Check if Git (`git --version`) and Node.js v20+ (`node --version`) are installed.
+   - If Git is missing, install it automatically for me (on Windows: `winget install --id Git.Git -e --source winget`; on macOS: `brew install git`).
+   - If Node.js is missing or older than v20, install Node.js LTS automatically for me (on Windows: `winget install --id OpenJS.NodeJS.LTS -e --source winget`; on macOS: `brew install node`).
+   - Refresh PATH (or tell me if I need to restart Antigravity once so the newly installed `git`/`node` commands are recognized) before continuing to Step 2.
 2. Check if `git config --global user.name` and `git config --global user.email` are already configured. If either is missing, ask me for my Name and GitHub username (or email) and set them automatically (using `<github-username>@users.noreply.github.com` if I prefer privacy) so Git never fails with "Committer identity unknown".
 3. Clone https://github.com/umer-077/WEB-PROJECT.git into this workspace (if not already cloned), and add the folder to Git `safe.directory` if Windows reports an ownership warning.
 4. Run `npm run install:all` inside the project root (on Windows PowerShell, use `npm.cmd` if `npm.ps1` is blocked by execution policy).
