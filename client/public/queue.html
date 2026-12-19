@@ -11,9 +11,9 @@
   <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
   <style>
     :root {
-      --paper: #fbf6ea;
-      --paper-deep: #f3ead5;
-      --white: #fffdf8;
+      --paper: #f2f5f7;
+      --paper-deep: #e4ebf0;
+      --white: #ffffff;
       --ink: #33201a;
       --ink-soft: #5c433a;
       --butter: #f7c95c;
@@ -42,7 +42,6 @@
       padding: 20px;
     }
 
-    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.8); } }
     @keyframes readyPop { 0% { transform: scale(.92); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
     @keyframes steamWob { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
 
@@ -86,7 +85,6 @@
     .live-dot {
       width: 10px; height: 10px; border-radius: 50%;
       background: #2f9e59; border: 1.5px solid var(--ink);
-      animation: pulse 1.8s infinite;
     }
     .live-dot.offline { background: var(--berry); }
     .btn {

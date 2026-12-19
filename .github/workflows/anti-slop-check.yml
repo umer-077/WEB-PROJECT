@@ -2,7 +2,14 @@ name: Anti-Slop Design Check
 
 on:
   push:
+    paths:
+      - 'client/**'
+      - '.github/workflows/anti-slop-check.yml'
   pull_request:
+    paths:
+      - 'client/**'
+      - '.github/workflows/anti-slop-check.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

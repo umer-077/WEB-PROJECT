@@ -2392,8 +2392,7 @@ img {
 .table-card,
 .stitch-table-card {
   background: #ffffff;
-  border: 1px solid var(--pos-border);
-  border-left: 4px solid #cbd5e1;
+  border: 1.5px solid #cbd5e1;
   border-radius: var(--radius-md);
   padding: 16px;
   box-shadow: var(--shadow-sm);
@@ -2410,7 +2409,7 @@ img {
 
 .stitch-table-card.status-occupied,
 .table-card.occupied {
-  border-left-color: var(--rt-yellow);
+  border-color: var(--rt-yellow);
   background: #fffdf7;
 }
 
