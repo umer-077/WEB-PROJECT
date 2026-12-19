@@ -21,6 +21,24 @@
 - **`server/`** — Optional local Express + MongoDB + Socket.io backend
 - **`archive-old-prototypes/`** — Older Dec 2–3 prototype HTML/Next files moved safely out of the way
 
+
+## Prerequisites
+
+Before running the project, make sure you have the following installed:
+
+- **Node.js:** Version 20.9.0 or later
+- **npm:** Node Package Manager (included with Node.js)
+- **Git:** For cloning and managing the project repository
+
+To verify your installations, run:
+
+```powershell
+node -v
+npm -v
+git --version
+```
+
+
 ## Running Locally
 Double-click **`Start-Brew-House.bat`** in this folder, or run in PowerShell:
 ```powershell
