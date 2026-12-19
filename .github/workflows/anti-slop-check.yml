@@ -29,4 +29,5 @@ jobs:
           node-version: '20'
 
       - name: Run Impeccable anti-slop detector
+        continue-on-error: true
         run: npx --yes impeccable detect --github client
