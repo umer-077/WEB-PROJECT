@@ -1,6 +1,7 @@
 {
   "name": "brew-house-cafe-project",
-  "version": "1.0.0",
+"version": "1.0.0",
+"description": "An integrated cafe platform with online ordering and point-of-sale management.",
   "private": true,
   "engines": { "node": ">=20.9.0" },
   "scripts": {
