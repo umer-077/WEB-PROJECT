@@ -1644,28 +1644,49 @@ function CashierChecksDrawerView({ posState, metrics, onPrintTicket }) {
               No Guest Checks (GC) settled yet this shift. Settle any table bill or punch a paid counter order to generate your first GC!
             </div>
           ) : (
-            checks.map((chk) => (
-              <div key={chk.id} className="bhpos-ledger-row">
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="bhpos-badge bhpos-badge-espresso">{chk.checkNumber}</span>
-                    <strong style={{ fontSize: 13.5 }}>{chk.tableCode} · {chk.guestName}</strong>
-                    <span className={`bhpos-badge ${chk.voided ? 'bhpos-badge-crimson' : 'bhpos-badge-sage'}`}>
-                      {chk.voided ? 'VOIDED' : chk.paymentMethod}
-                    </span>
-                  </div>
-                  <p className="bhpos-guest-sub">
-                    {(chk.orderNumbers || []).join(', ')} · Cashier: {chk.cashier} · Waiter: {chk.waiter} · {formatClock(chk.settledAt)}
-                  </p>
-                </div>
-                <div className="bhpos-btn-row">
-                  <strong className="bhpos-delta-in bhpos-tabular">{money(chk.total)}</strong>
-                  <button type="button" onClick={() => openCheck(chk)} className="bhpos-btn-ivory">
-                    🧾 Reprint GC
-                  </button>
-                </div>
-              </div>
-            ))
+            <div className="bhpos-table-wrap">
+              <table className="bhpos-table">
+                <caption className="bhpos-table-caption">Settled Guest Checks (GC Archive)</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Check</th>
+                    <th scope="col">Table &amp; Guest</th>
+                    <th scope="col">Payment</th>
+                    <th scope="col">Details</th>
+                    <th scope="col">Total</th>
+                    <th scope="col">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {checks.map((chk) => (
+                    <tr key={chk.id}>
+                      <td>
+                        <span className="bhpos-badge bhpos-badge-espresso">{chk.checkNumber}</span>
+                      </td>
+                      <td>
+                        <strong style={{ fontSize: 13.5 }}>{chk.tableCode} · {chk.guestName}</strong>
+                      </td>
+                      <td>
+                        <span className={`bhpos-badge ${chk.voided ? 'bhpos-badge-crimson' : 'bhpos-badge-sage'}`}>
+                          {chk.voided ? 'VOIDED' : chk.paymentMethod}
+                        </span>
+                      </td>
+                      <td className="bhpos-guest-sub">
+                        {(chk.orderNumbers || []).join(', ')} · Cashier: {chk.cashier} · Waiter: {chk.waiter} · {formatClock(chk.settledAt)}
+                      </td>
+                      <td>
+                        <strong className="bhpos-delta-in bhpos-tabular">{money(chk.total)}</strong>
+                      </td>
+                      <td>
+                        <button type="button" onClick={() => openCheck(chk)} className="bhpos-btn-ivory">
+                          🧾 Reprint GC
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </section>
