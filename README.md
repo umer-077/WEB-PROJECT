@@ -29,6 +29,18 @@ npm run dev:client
 Then open `http://localhost:5173`.
 
 To rebuild the production bundle:
+
 ```powershell
 npm run build
 ```
+
+## Website Preview
+
+### Homepage
+![Brew House Homepage](docs/screenshots/homepage.png)
+
+### Customer Menu
+![Brew House Customer Menu](docs/screenshots/menu.png)
+
+### Table Reservation
+![Brew House Reservation Page](docs/screenshots/reservation.png)
