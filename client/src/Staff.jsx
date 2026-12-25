@@ -560,19 +560,19 @@ function PosTopBar({ user, metrics, syncStatus, syncing, onManualSync, onSignOut
 
   const navByRole = {
     owner: [
-      { to: PORTAL_BASE, label: 'Owner Command', match: (p) => p === PORTAL_BASE || p === `${PORTAL_BASE}/` || p === `${PORTAL_BASE}/overview` },
-      { to: `${PORTAL_BASE}/cashflow`, label: 'Cash Flow & GC', match: (p) => p.startsWith(`${PORTAL_BASE}/cashflow`) },
+      { to: PORTAL_BASE, label: 'Overview', match: (p) => p === PORTAL_BASE || p === `${PORTAL_BASE}/` || p === `${PORTAL_BASE}/overview` },
+      { to: `${PORTAL_BASE}/cashflow`, label: 'Cash Flow', match: (p) => p.startsWith(`${PORTAL_BASE}/cashflow`) },
       { to: `${PORTAL_BASE}/pos`, label: 'Live POS', badge: metrics.activeKitchenOrders.length || metrics.alertCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/pos`) || p.startsWith(`${PORTAL_BASE}/floor`) || p.startsWith(`${PORTAL_BASE}/orders`) },
-      { to: `${PORTAL_BASE}/stock`, label: 'Stock Audit', badge: metrics.lowStockItems.length || null, match: (p) => p.startsWith(`${PORTAL_BASE}/stock`) },
+      { to: `${PORTAL_BASE}/stock`, label: 'Stock', badge: metrics.lowStockItems.length || null, match: (p) => p.startsWith(`${PORTAL_BASE}/stock`) },
       { to: `${PORTAL_BASE}/crm`, label: 'CRM', match: (p) => p.startsWith(`${PORTAL_BASE}/crm`) },
     ],
     manager: [
-      { to: `${PORTAL_BASE}/stock`, label: 'Stock Control', badge: metrics.lowStockItems.length || null, match: (p) => p.startsWith(`${PORTAL_BASE}/stock`) },
-      { to: `${PORTAL_BASE}/monitor`, label: 'Floor & Kitchen Monitor', badge: metrics.activeKitchenOrders.length || null, match: (p) => p.startsWith(`${PORTAL_BASE}/monitor`) },
+      { to: `${PORTAL_BASE}/stock`, label: 'Stock', badge: metrics.lowStockItems.length || null, match: (p) => p.startsWith(`${PORTAL_BASE}/stock`) },
+      { to: `${PORTAL_BASE}/monitor`, label: 'Monitor', badge: metrics.activeKitchenOrders.length || null, match: (p) => p.startsWith(`${PORTAL_BASE}/monitor`) },
     ],
     cashier: [
-      { to: `${PORTAL_BASE}/pos`, label: 'POS Counter & Live Orders', badge: metrics.activeKitchenOrders.length || metrics.alertCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/pos`) || p.startsWith(`${PORTAL_BASE}/floor`) || p.startsWith(`${PORTAL_BASE}/orders`) },
-      { to: `${PORTAL_BASE}/checks`, label: 'Guest Checks (GC) & Drawer', badge: metrics.settledChecksCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/checks`) },
+      { to: `${PORTAL_BASE}/pos`, label: 'Live POS', badge: metrics.activeKitchenOrders.length || metrics.alertCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/pos`) || p.startsWith(`${PORTAL_BASE}/floor`) || p.startsWith(`${PORTAL_BASE}/orders`) },
+      { to: `${PORTAL_BASE}/checks`, label: 'Checks', badge: metrics.settledChecksCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/checks`) },
     ],
   };
 
@@ -616,7 +616,7 @@ function PosTopBar({ user, metrics, syncStatus, syncing, onManualSync, onSignOut
             <span>{syncing ? 'Syncing…' : isError ? 'Sync Rejected' : isOffline ? 'Local Cache' : 'Cloud Live'}</span>
           </button>
 
-          <span className="bhpos-badge bhpos-badge-sage-clean" style={{ padding: '5px 11px', fontSize: 11 }}>
+          <span className="bhpos-user-chip">
             {user?.label} · {user?.name?.split(' ')[0]}
           </span>
 
@@ -1592,8 +1592,8 @@ function CashierChecksDrawerView({ posState, metrics, onPrintTicket }) {
     <main className="bhpos-main">
       <div className="bhpos-page-head">
         <div>
-          <p className="bhpos-eyebrow">Cashier Shift Drawer · Auto-Synced to Owner Cash Flow</p>
-          <h1 className="bhpos-page-title">Guest Checks (GC) &amp; Shift Drawer</h1>
+          <h1 className="bhpos-page-title">Guest Checks</h1>
+          <p className="bhpos-page-sub">Shift drawer totals and settled receipts</p>
         </div>
       </div>
 
@@ -1723,8 +1723,8 @@ function OwnerOverviewView({ posState, metrics }) {
     <main className="bhpos-main">
       <div className="bhpos-page-head">
         <div>
-          <p className="bhpos-eyebrow">Owner Executive Command · Supervising Manager &amp; Cashier</p>
-          <h1 className="bhpos-page-title">Organization Live Pulse</h1>
+          <h1 className="bhpos-page-title">Overview</h1>
+          <p className="bhpos-page-sub">Live shift sales, floor activity, and stock health</p>
         </div>
 
         <div className="bhpos-head-meta">
@@ -1738,7 +1738,7 @@ function OwnerOverviewView({ posState, metrics }) {
           ) : (
             <div className="bhpos-btn-row">
               <button type="button" onClick={handleClearShift} className="bhpos-btn-crimson">
-                Confirm Clear All
+                Confirm Clear
               </button>
               <button type="button" onClick={() => setConfirmClear(false)} className="bhpos-btn-ivory">
                 Cancel
@@ -1750,133 +1750,80 @@ function OwnerOverviewView({ posState, metrics }) {
 
       {toast && <p className="bhpos-toast" aria-live="polite">{toast}</p>}
 
-      {/* 3-Department Accountability Grid — Zero Confusion Over Who Manages What */}
-      <section aria-label="Department accountability" className="bhpos-dept-grid">
-        <button type="button" onClick={() => navigate(`${PORTAL_BASE}/cashflow`)} className="bhpos-dept-card">
-          <div className="bhpos-dept-head">
-            <div>
-              <p className="bhpos-eyebrow">Department 1 · Front Counter</p>
-              <h2 className="bhpos-dept-title">Cashier Cash Flow</h2>
-              <p className="bhpos-dept-owner">Led by Sana Tariq · POS, KOT &amp; GC</p>
-            </div>
-            <span className="bhpos-badge bhpos-badge-sage">Audit →</span>
+      {/* Scannable 4-Metric Executive KPI Strip (Click any card to drill in) */}
+      <section aria-label="Key shift metrics" className="bhpos-kpi-grid">
+        <button
+          type="button"
+          onClick={() => navigate(`${PORTAL_BASE}/cashflow`)}
+          className="bhpos-kpi-card is-anchor is-interactive"
+        >
+          <div className="bhpos-kpi-top">
+            <span className="bhpos-kpi-label">Today&apos;s Sales</span>
+            <span className="bhpos-badge bhpos-badge-sage-clean">{plural(metrics.settledChecksCount, 'check')}</span>
           </div>
-          <div className="bhpos-dept-metrics">
-            <div className="bhpos-dept-stat">
-              <small>Collected Today</small>
-              <strong className="bhpos-tabular">{money(metrics.settledCashFlow)}</strong>
-            </div>
-            <div className="bhpos-dept-stat">
-              <small>Open Unpaid Tabs</small>
-              <strong className="bhpos-tabular">{money(metrics.openBillsTotal)}</strong>
-            </div>
-          </div>
-          <p className="bhpos-guest-sub" style={{ margin: 0 }}>
-            Cash {formatCompactRs(metrics.cashCollected)} · Card {formatCompactRs(metrics.cardCollected)} · QR {formatCompactRs(metrics.qrCollected)} · {plural(metrics.settledChecksCount, 'GC')}
+          <p className="bhpos-kpi-val bhpos-tabular">{money(metrics.settledCashFlow)}</p>
+          <p className="bhpos-kpi-foot">
+            <span>Cash {formatCompactRs(metrics.cashCollected)} · Card/QR {formatCompactRs(metrics.cardCollected + metrics.qrCollected)}</span>
           </p>
         </button>
 
-        <button type="button" onClick={() => navigate(`${PORTAL_BASE}/stock`)} className="bhpos-dept-card">
-          <div className="bhpos-dept-head">
-            <div>
-              <p className="bhpos-eyebrow">Department 2 · Supply &amp; Inventory</p>
-              <h2 className="bhpos-dept-title">Manager Stock Control</h2>
-              <p className="bhpos-dept-owner">Led by Hamza Raza · Stock In / Out</p>
-            </div>
+        <button
+          type="button"
+          onClick={() => navigate(`${PORTAL_BASE}/pos`)}
+          className="bhpos-kpi-card is-interactive"
+        >
+          <div className="bhpos-kpi-top">
+            <span className="bhpos-kpi-label">Open Tabs</span>
+            <span className="bhpos-badge bhpos-badge-brass">{metrics.occupiedCount}/{posState.tables.length} tables</span>
+          </div>
+          <p className="bhpos-kpi-val bhpos-tabular">{money(metrics.openBillsTotal)}</p>
+          <p className="bhpos-kpi-foot">
+            <span>{plural(metrics.activeKitchenOrders.length, 'active order')} · {plural(posState.guests.length, 'guest')}</span>
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate(`${PORTAL_BASE}/cashflow`)}
+          className="bhpos-kpi-card is-interactive"
+        >
+          <div className="bhpos-kpi-top">
+            <span className="bhpos-kpi-label">Net Cash Flow</span>
+            <span className="bhpos-badge bhpos-badge-linen">After stock</span>
+          </div>
+          <p className="bhpos-kpi-val bhpos-tabular">{money(metrics.netCashFlow)}</p>
+          <p className="bhpos-kpi-foot">
+            <span>Restock spend −{formatCompactRs(metrics.stockSpendTotal)}</span>
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate(`${PORTAL_BASE}/stock`)}
+          className="bhpos-kpi-card is-interactive"
+        >
+          <div className="bhpos-kpi-top">
+            <span className="bhpos-kpi-label">Inventory</span>
             <span className={`bhpos-badge ${metrics.lowStockItems.length > 0 ? 'bhpos-badge-crimson' : 'bhpos-badge-sage'}`}>
-              {metrics.lowStockItems.length > 0 ? `${metrics.lowStockItems.length} Low` : 'Healthy'}
+              {metrics.lowStockItems.length > 0 ? `${metrics.lowStockItems.length} low` : 'Healthy'}
             </span>
           </div>
-          <div className="bhpos-dept-metrics">
-            <div className="bhpos-dept-stat">
-              <small>Inventory Value</small>
-              <strong className="bhpos-tabular">{formatCompactRs(metrics.totalInventoryValue)}</strong>
-            </div>
-            <div className="bhpos-dept-stat">
-              <small>Restock Spend</small>
-              <strong className="bhpos-tabular" style={{ color: 'var(--pos-crimson)' }}>−{formatCompactRs(metrics.stockSpendTotal)}</strong>
-            </div>
-          </div>
-          <p className="bhpos-guest-sub" style={{ margin: 0 }}>
-            {plural(metrics.stockItems.length, 'active SKU')} · {metrics.stockInToday} Stock In · {metrics.stockOutToday} Out / Auto-deducted
-          </p>
-        </button>
-
-        <button type="button" onClick={() => navigate(`${PORTAL_BASE}/pos`)} className="bhpos-dept-card">
-          <div className="bhpos-dept-head">
-            <div>
-              <p className="bhpos-eyebrow">Department 3 · Dining Floor</p>
-              <h2 className="bhpos-dept-title">Live NFC Floor &amp; CRM</h2>
-              <p className="bhpos-dept-owner">12 NFC Tables · Cloud Synced</p>
-            </div>
-            <span className="bhpos-badge bhpos-badge-brass">
-              {metrics.activeKitchenOrders.length} active
-            </span>
-          </div>
-          <div className="bhpos-dept-metrics">
-            <div className="bhpos-dept-stat">
-              <small>Occupied Tables</small>
-              <strong className="bhpos-tabular">{metrics.occupiedCount} / {posState.tables.length}</strong>
-            </div>
-            <div className="bhpos-dept-stat">
-              <small>Net Shift Cash</small>
-              <strong className="bhpos-tabular">{formatCompactRs(metrics.netCashFlow)}</strong>
-            </div>
-          </div>
-          <p className="bhpos-guest-sub" style={{ margin: 0 }}>
-            {plural(metrics.totalOrdersCount, 'shift order')} · {plural(posState.guests.length, 'CRM guest')}
+          <p className="bhpos-kpi-val bhpos-tabular">{formatCompactRs(metrics.totalInventoryValue)}</p>
+          <p className="bhpos-kpi-foot">
+            <span>{plural(metrics.stockItems.length, 'SKU')} · {metrics.stockInToday} in / {metrics.stockOutToday} out</span>
           </p>
         </button>
       </section>
 
-      {/* Bottom Split: Recent Cash Flow Stream + Live Shift Sales Pace */}
+      {/* Bottom Split: Sales Pace + Recent Activity */}
       <section className="bhpos-split-6-6 bhpos-split-equal">
-        <div className="bhpos-panel" style={{ justifyContent: 'flex-start' }}>
+        <div className="bhpos-panel" style={{ justifyContent: 'space-between' }}>
           <div className="bhpos-panel-head">
             <div>
-              <h2 className="bhpos-panel-title">Live Cash Flow &amp; Stock Spend</h2>
-              <p className="bhpos-panel-sub">Every rupee collected by Cashier or spent by Manager</p>
+              <h2 className="bhpos-panel-title">Sales Pace</h2>
+              <p className="bhpos-panel-sub">Hourly shift revenue</p>
             </div>
-            <button type="button" onClick={() => navigate(`${PORTAL_BASE}/cashflow`)} className="bhpos-btn-ivory">
-              Full Audit →
-            </button>
-          </div>
-
-          <div className="bhpos-stack" style={{ flex: 1 }}>
-            {(posState.cashflowLog || []).length === 0 ? (
-              <div className="bhpos-empty" style={{ padding: '22px 18px' }}>
-                No cash flow entries yet. As soon as Cashier settles a Guest Check (GC) or Manager logs a restock, it streams here in real time.
-              </div>
-            ) : (
-              posState.cashflowLog.slice(0, 5).map((entry) => (
-                <div key={entry.id} className="bhpos-ledger-row">
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: 13 }}>{entry.tableCode} · {entry.guestName}</strong>
-                      <span className={`bhpos-badge ${entry.type === 'outflow' ? 'bhpos-badge-crimson' : 'bhpos-badge-linen'}`}>
-                        {entry.paymentMethod}
-                      </span>
-                    </div>
-                    <p className="bhpos-guest-sub">
-                      {entry.actor} · {entry.note} · {formatClock(entry.at)}
-                    </p>
-                  </div>
-                  <span className={entry.type === 'outflow' ? 'bhpos-delta-out bhpos-tabular' : 'bhpos-delta-in bhpos-tabular'}>
-                    {entry.type === 'outflow' ? `−${money(entry.amount)}` : `+${money(entry.amount)}`}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        <div className="bhpos-panel" style={{ justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-            <div>
-              <h2 className="bhpos-panel-title">Live Shift Sales Pace</h2>
-              <p className="bhpos-panel-sub">Real NFC phone orders &amp; Cashier-punched sales</p>
-            </div>
-            <span className="bhpos-ticket-table bhpos-tabular">Avg {money(metrics.avgOrderValue)} / order</span>
+            <span className="bhpos-ticket-table bhpos-tabular">Avg {money(metrics.avgOrderValue)}</span>
           </div>
 
           <div className="bhpos-chart-bars">
@@ -1900,9 +1847,48 @@ function OwnerOverviewView({ posState, metrics }) {
           </div>
 
           <div className="bhpos-chart-foot">
-            <span>Drinks: <strong style={{ color: 'var(--pos-crimson)' }}>{metrics.drinkSharePct}%</strong></span>
-            <span>Bakes &amp; Food: <strong>{metrics.bakeSharePct}%</strong></span>
-            <span>Net Cash: <strong className="bhpos-tabular">{money(metrics.netCashFlow)}</strong></span>
+            <span>Drinks <strong style={{ color: 'var(--pos-crimson)' }}>{metrics.drinkSharePct}%</strong></span>
+            <span>Food <strong>{metrics.bakeSharePct}%</strong></span>
+            <span>Orders <strong className="bhpos-tabular">{metrics.totalOrdersCount}</strong></span>
+          </div>
+        </div>
+
+        <div className="bhpos-panel" style={{ justifyContent: 'flex-start' }}>
+          <div className="bhpos-panel-head">
+            <div>
+              <h2 className="bhpos-panel-title">Recent Activity</h2>
+              <p className="bhpos-panel-sub">Latest check settlements &amp; restocks</p>
+            </div>
+            <button type="button" onClick={() => navigate(`${PORTAL_BASE}/cashflow`)} className="bhpos-btn-ivory">
+              View all →
+            </button>
+          </div>
+
+          <div className="bhpos-stack" style={{ flex: 1 }}>
+            {(posState.cashflowLog || []).length === 0 ? (
+              <div className="bhpos-empty" style={{ padding: '28px 18px' }}>
+                No activity yet this shift. Settled checks and stock deliveries will appear here in real time.
+              </div>
+            ) : (
+              posState.cashflowLog.slice(0, 5).map((entry) => (
+                <div key={entry.id} className="bhpos-ledger-row">
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: 13.5 }}>{entry.tableCode} · {entry.guestName}</strong>
+                      <span className={`bhpos-badge ${entry.type === 'outflow' ? 'bhpos-badge-crimson' : 'bhpos-badge-linen'}`}>
+                        {entry.paymentMethod}
+                      </span>
+                    </div>
+                    <p className="bhpos-guest-sub">
+                      {entry.actor} · {formatClock(entry.at)}
+                    </p>
+                  </div>
+                  <span className={entry.type === 'outflow' ? 'bhpos-delta-out bhpos-tabular' : 'bhpos-delta-in bhpos-tabular'}>
+                    {entry.type === 'outflow' ? `−${money(entry.amount)}` : `+${money(entry.amount)}`}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </section>
@@ -1934,17 +1920,17 @@ function OwnerCashFlowView({ posState, metrics, onPrintTicket }) {
     <main className="bhpos-main">
       <div className="bhpos-page-head">
         <div>
-          <p className="bhpos-eyebrow">Owner Financial Audit · Real-Time Cashier Drawer &amp; Stock Spend</p>
-          <h1 className="bhpos-page-title">Cash Flow &amp; Guest Check Audit</h1>
+          <h1 className="bhpos-page-title">Cash Flow</h1>
+          <p className="bhpos-page-sub">Shift inflows, guest checks, and stock spend</p>
         </div>
 
         <div className="bhpos-filter-group">
           {[
             { id: 'all', label: `All (${(posState.cashflowLog || []).length})` },
-            { id: 'inflow', label: 'Cashier Inflows' },
-            { id: 'cash', label: 'Cash Drawer' },
+            { id: 'inflow', label: 'Inflows' },
+            { id: 'cash', label: 'Cash' },
             { id: 'digital', label: 'Card & QR' },
-            { id: 'outflow', label: 'Manager Stock Spend' },
+            { id: 'outflow', label: 'Stock Spend' },
           ].map((f) => (
             <button
               key={f.id}
@@ -2222,34 +2208,16 @@ function StockControlView({ posState, metrics, user }) {
 
   return (
     <main className="bhpos-main">
-      <div className="bhpos-role-banner">
-        <div className="bhpos-role-banner-copy">
-          <strong>
-            {isOwner
-              ? 'Owner Stock Audit — Live Inventory Valuation & Supply Ledger'
-              : 'Manager Inventory Control — Stock In, Stock Out & Auto-Deduction'}
-          </strong>
-          <span>
-            {isOwner
-              ? 'Audit live inventory balances, restock spend posted to Cash Flow, and automatic KOT recipe deductions across all SKUs.'
-              : 'Every KOT-approved NFC order & Cashier punch auto-deducts beans, milk, cups & bakes once. Log supplier deliveries (+ In) — purchase cost automatically posts to Owner Cash Flow.'}
-          </span>
-        </div>
-        <div className="bhpos-static-tags" aria-label="Inventory tracking modes">
-          <span className="bhpos-static-tag">+ Supplier Delivery</span>
-          <span className="bhpos-static-tag">− Waste / Usage</span>
-          <span className="bhpos-static-tag">Auto-Deduct on KOT</span>
-        </div>
-      </div>
-
       <div className="bhpos-page-head">
         <div>
-          <p className="bhpos-eyebrow">
-            {isOwner ? 'Owner Stock Audit · Supply Valuation & Spend Verification' : 'Manager Inventory Control · Incoming & Outgoing Stock'}
-          </p>
           <h1 className="bhpos-page-title">
-            {isOwner ? 'Owner Stock Audit' : 'Manager Inventory Control'}
+            {isOwner ? 'Inventory' : 'Stock Control'}
           </h1>
+          <p className="bhpos-page-sub">
+            {isOwner
+              ? 'Live stock valuation, deliveries, and KOT auto-deductions'
+              : 'Log deliveries (+ In), manual usage (− Out), and low-stock alerts'}
+          </p>
         </div>
 
         <div className="bhpos-filter-group">
@@ -2550,12 +2518,10 @@ function ManagerMonitorView({ posState, metrics }) {
 
   return (
     <main className="bhpos-main">
-      <div className="bhpos-role-banner">
-        <div className="bhpos-role-banner-copy">
-          <strong>Manager Supervisory Monitor (Read-Only Floor &amp; Kitchen)</strong>
-          <span>
-            Monitor table occupancy, waiter coverage, and kitchen KOT load. Order approval, punching &amp; bill settlement are handled exclusively by the Cashier.
-          </span>
+      <div className="bhpos-page-head">
+        <div>
+          <h1 className="bhpos-page-title">Floor &amp; Kitchen</h1>
+          <p className="bhpos-page-sub">Live table occupancy and active KOT queue (read-only)</p>
         </div>
       </div>
 
@@ -2679,8 +2645,8 @@ function CustomerCrmView({ posState }) {
     <main className="bhpos-main">
       <div className="bhpos-page-head">
         <div>
-          <p className="bhpos-eyebrow">Guest Directory &amp; Loyalty</p>
           <h1 className="bhpos-page-title">Customer CRM</h1>
+          <p className="bhpos-page-sub">Guest visits, favourites, and lifetime spend</p>
         </div>
 
         <div className="bhpos-filter-group" role="group" aria-label="Guest filter">
