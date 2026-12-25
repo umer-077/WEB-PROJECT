@@ -9,10 +9,10 @@ const router = Router();
 const analyticsAccess = requireRole('owner', 'manager');
 
 function parseRange(req) {
-  const from = req.query.from ?? null;
-  const to = req.query.to ?? null;
-  if (from !== null && !validDate(from)) throw new HttpError(400, 'Invalid from date');
-  if (to !== null && !validDate(to)) throw new HttpError(400, 'Invalid to date');
+  const from = req.query.from !== undefined && req.query.from !== '' ? req.query.from : null;
+  const to = req.query.to !== undefined && req.query.to !== '' ? req.query.to : null;
+  if (from !== null && (typeof from !== 'string' || !validDate(from))) throw new HttpError(400, 'Invalid from date');
+  if (to !== null && (typeof to !== 'string' || !validDate(to))) throw new HttpError(400, 'Invalid to date');
   if (from && to && from > to) throw new HttpError(400, 'from must be before or equal to to');
   return { from, to };
 }
@@ -177,9 +177,11 @@ router.get('/top-items', analyticsAccess, asyncHandler(async (req, res) => {
 
 // End-of-day Shift Closeout Z-Report (Cash vs Card/Digital reconciliation)
 router.get('/z-report', analyticsAccess, asyncHandler(async (req, res) => {
-  const targetDate = req.query.date && validDate(req.query.date)
-    ? req.query.date
-    : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+  const rawDate = req.query.date;
+  if (rawDate !== undefined && rawDate !== '' && (typeof rawDate !== 'string' || !validDate(rawDate))) {
+    throw new HttpError(400, 'Invalid date');
+  }
+  const targetDate = (typeof rawDate === 'string' && rawDate) || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
 
   const [totalsRows, cancelledRows, topRows] = await Promise.all([
     query(`

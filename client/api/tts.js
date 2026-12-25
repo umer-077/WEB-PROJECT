@@ -150,10 +150,18 @@ async function synthesizeGoogleEnglish(text) {
   const buffers = [];
   for (const part of parts.slice(0, 3)) {
     const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=en&client=tw-ob&q=${encodeURIComponent(part)}`;
-    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (!r.ok) return null;
-    const arr = await r.arrayBuffer();
-    if (arr.byteLength > 200) buffers.push(Buffer.from(arr));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: controller.signal });
+      clearTimeout(timer);
+      if (!r.ok) return null;
+      const arr = await r.arrayBuffer();
+      if (arr.byteLength > 200) buffers.push(Buffer.from(arr));
+    } catch {
+      clearTimeout(timer);
+      return null;
+    }
   }
   const merged = Buffer.concat(buffers);
   return merged.length > 400 ? merged : null;
@@ -166,9 +174,22 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Expose-Headers', 'X-Voice-Engine');
   if (req.method === 'OPTIONS') return res.status(204).end();
 
+  let parsedBody = {};
+  if (req.method === 'POST') {
+    if (typeof req.body === 'string') {
+      try {
+        parsedBody = JSON.parse(req.body || '{}');
+      } catch {
+        return res.status(400).json({ error: 'Invalid JSON request body' });
+      }
+    } else if (req.body && typeof req.body === 'object') {
+      parsedBody = req.body;
+    }
+  }
+
   const fishKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY;
   const preferredModel = process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro';
-  const warm = req.method === 'GET' ? req.query?.warm : req.body?.warm;
+  const warm = req.method === 'GET' ? req.query?.warm : parsedBody?.warm;
 
   if (warm === '1' || warm === 'true') {
     if (!fishKey) {
@@ -185,7 +206,7 @@ export default async function handler(req, res) {
     });
   }
 
-  const rawText = req.method === 'GET' ? req.query?.text : req.body?.text;
+  const rawText = req.method === 'GET' ? req.query?.text : parsedBody?.text;
   const text = String(rawText || '').trim().slice(0, 420);
 
   if (!text) {
@@ -193,6 +214,9 @@ export default async function handler(req, res) {
   }
 
   const prepared = sanitizeForFishAudio(text);
+  if (!prepared) {
+    return res.status(400).json({ error: 'Text contains no speakable content' });
+  }
 
   // 1. Primary: Stream Fish Audio MP3 chunks directly as they arrive (zero server buffering!)
   if (fishKey) {

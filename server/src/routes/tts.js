@@ -40,7 +40,6 @@ function sanitizeForFishAudio(raw) {
  * flushes headers immediately and pipes Readable.fromWeb(fishRes.body) directly to res.
  */
 router.get('/stream', async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Expose-Headers', 'X-Voice-Engine');
 
   const apiKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY;
@@ -77,8 +76,12 @@ router.get('/stream', async (req, res) => {
 
   for (const model of modelsToTry) {
     const isFreeTier = String(model).endsWith('-free');
-    const doCall = () =>
-      fetch('https://api.fish.audio/v1/tts', {
+    const doCall = () => {
+      const attemptController = new AbortController();
+      const timeoutId = setTimeout(() => attemptController.abort(), 9000);
+      const onClientAbort = () => attemptController.abort();
+      abortController.signal.addEventListener('abort', onClientAbort, { once: true });
+      return fetch('https://api.fish.audio/v1/tts', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -94,8 +97,12 @@ router.get('/stream', async (req, res) => {
           normalize: true,
           ...(!isFreeTier ? { latency: 'low' } : { latency: 'balanced' }),
         }),
-        signal: abortController.signal,
+        signal: attemptController.signal,
+      }).finally(() => {
+        clearTimeout(timeoutId);
+        abortController.signal.removeEventListener('abort', onClientAbort);
       });
+    };
 
     try {
       let fishRes = await doCall();

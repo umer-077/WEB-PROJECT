@@ -281,17 +281,24 @@ export function lookupMenuItem(candidate = {}) {
 
 export function computeAuthoritativeLine(rawLine = {}) {
   const catalogItem = lookupMenuItem(rawLine);
-  const opts = rawLine.options || rawLine;
-  const qty = Math.max(1, Math.min(50, Math.round(Number(rawLine.quantity) || 1)));
+  const opts = (rawLine.options && typeof rawLine.options === 'object' && !Array.isArray(rawLine.options))
+    ? rawLine.options
+    : rawLine;
+  const rawQty = Number(rawLine.quantity);
+  const qty = Number.isFinite(rawQty) ? Math.max(1, Math.min(50, Math.round(rawQty))) : 1;
 
-  const size = String(opts.size || '').trim();
-  const milk = String(opts.milk || '').trim();
-  const extraShot = Boolean(opts.extraShot);
-  const syrup = String(opts.syrup || '').trim();
-  const addOn = String(opts.addOn || '').trim();
-  const itemNote = String(opts.itemNote || '').trim().slice(0, 180);
+  const size = typeof opts.size === 'string' ? opts.size.trim().slice(0, 40) : '';
+  const milk = typeof opts.milk === 'string' ? opts.milk.trim().slice(0, 40) : '';
+  const extraShot = opts.extraShot === true;
+  const syrup = typeof opts.syrup === 'string' ? opts.syrup.trim().slice(0, 40) : '';
+  const addOn = typeof opts.addOn === 'string' ? opts.addOn.trim().slice(0, 40) : '';
+  const itemNote = typeof opts.itemNote === 'string' ? opts.itemNote.trim().slice(0, 180) : '';
 
-  let basePrice = catalogItem ? catalogItem.price : Math.max(0, Math.round(Number(rawLine.unitPrice ?? rawLine.price) || 0));
+  const rawClientPrice = Number(rawLine.unitPrice ?? rawLine.price);
+  const safeClientPrice = Number.isFinite(rawClientPrice)
+    ? Math.max(0, Math.min(100000, Math.round(rawClientPrice)))
+    : 0;
+  let basePrice = catalogItem ? catalogItem.price : safeClientPrice;
   let delta = 0;
 
   if (catalogItem) {
@@ -313,7 +320,10 @@ export function computeAuthoritativeLine(rawLine = {}) {
   }
 
   const unitPrice = basePrice + delta;
-  const name = catalogItem ? catalogItem.name : String(rawLine.name || rawLine.itemName || 'Menu Item');
+  const fallbackName = typeof rawLine.name === 'string'
+    ? rawLine.name.trim().slice(0, 120)
+    : (typeof rawLine.itemName === 'string' ? rawLine.itemName.trim().slice(0, 120) : '');
+  const name = catalogItem ? catalogItem.name : (fallbackName || 'Menu Item');
   const modParts = [];
   if (size && !/^(regular|medium)$/i.test(size)) modParts.push(size);
   if (milk && !/^(regular|whole|full cream)$/i.test(milk)) modParts.push(`${milk} milk`);
@@ -323,7 +333,7 @@ export function computeAuthoritativeLine(rawLine = {}) {
   if (itemNote) modParts.push(itemNote);
 
   return {
-    id: catalogItem ? catalogItem.id : String(rawLine.id || name),
+    id: catalogItem ? catalogItem.id : String(rawLine.id || name).slice(0, 80),
     name,
     quantity: qty,
     basePrice,

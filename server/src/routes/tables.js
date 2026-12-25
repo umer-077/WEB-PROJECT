@@ -192,21 +192,42 @@ router.post('/', requireRole('owner', 'manager'), validateBody(tableSchema), asy
   }
 }));
 
+const strictTableNum = z.preprocess(
+  value => {
+    if (typeof value === 'boolean') return NaN;
+    if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+    return value;
+  },
+  z.number().int().min(1).max(1000),
+);
+
 // Move a seated party (plus active/unpaid orders & alerts) from one table to another atomically
-router.post('/:id/move', requireRole('owner', 'manager', 'cashier'), validateBody(z.object({ targetTableNumber: z.coerce.number().int().min(1) }).strict()), asyncHandler(async (req, res) => {
+router.post('/:id/move', requireRole('owner', 'manager', 'cashier'), validateBody(z.object({ targetTableNumber: strictTableNum }).strict()), asyncHandler(async (req, res) => {
   const sourceId = Number(req.params.id);
   if (!Number.isSafeInteger(sourceId) || sourceId < 1) throw new HttpError(400, 'Invalid source table id');
 
   const moved = await withTransaction(async conn => {
-    const [srcRows] = await conn.execute('SELECT * FROM cafe_tables WHERE id = ? FOR UPDATE', [sourceId]);
-    const src = srcRows[0];
+    // Lock both tables in deterministic ID order so concurrent opposite moves never deadlock
+    const [candidateRows] = await conn.execute(
+      'SELECT * FROM cafe_tables WHERE id = ? OR table_number = ? ORDER BY id ASC FOR UPDATE',
+      [sourceId, req.body.targetTableNumber],
+    );
+    const src = candidateRows.find(r => Number(r.id) === sourceId);
     if (!src) throw new HttpError(404, 'Source table not found');
     if (src.table_number === req.body.targetTableNumber) throw new HttpError(400, 'Choose a different destination table');
 
-    const [dstRows] = await conn.execute('SELECT * FROM cafe_tables WHERE table_number = ? AND active = 1 FOR UPDATE', [req.body.targetTableNumber]);
-    const dst = dstRows[0];
+    const dst = candidateRows.find(r => Number(r.table_number) === req.body.targetTableNumber && Boolean(r.active));
     if (!dst) throw new HttpError(404, `Table #${req.body.targetTableNumber} not found or disabled`);
-    if (dst.status === 'occupied' || dst.seated_at) throw new HttpError(409, `Table #${dst.table_number} is already occupied`);
+
+    const [dstActiveOrders] = await conn.execute(
+      `SELECT COUNT(*) AS cnt FROM orders
+       WHERE table_number = ?
+         AND (status IN ('received', 'preparing', 'ready') OR (status = 'served' AND payment_status = 'unpaid'))`,
+      [dst.table_number],
+    );
+    if (dst.status === 'occupied' || dst.seated_at || Number(dstActiveOrders[0]?.cnt || 0) > 0) {
+      throw new HttpError(409, `Table #${dst.table_number} is already occupied`);
+    }
 
     await conn.execute(
       `UPDATE orders
@@ -248,6 +269,16 @@ router.post('/:id/clear', requireRole('owner', 'manager', 'cashier'), asyncHandl
   if (!existing[0]) throw new HttpError(404, 'Table not found');
   const tableNumber = existing[0].table_number;
 
+  if (req.body?.force !== true) {
+    const unpaid = await query(
+      "SELECT COUNT(*) AS cnt FROM orders WHERE table_number = ? AND status <> 'cancelled' AND payment_status = 'unpaid'",
+      [tableNumber],
+    );
+    if (Number(unpaid[0]?.cnt || 0) > 0) {
+      throw new HttpError(409, 'Table still has unpaid orders; settle or cancel them before clearing');
+    }
+  }
+
   await query(
     "UPDATE cafe_tables SET status = 'available', seated_at = NULL, current_guests = 0, current_customer_name = '', current_customer_phone = '' WHERE id = ?",
     [id],
@@ -285,12 +316,25 @@ router.patch('/:id', requireRole('owner', 'manager', 'cashier'), validateBody(ta
   if (req.body.tableNumber !== undefined) { sets.push('table_number = ?'); params.push(req.body.tableNumber); }
   if (req.body.seats !== undefined) { sets.push('seats = ?'); params.push(req.body.seats); }
   if (req.body.area !== undefined) { sets.push('area = ?'); params.push(req.body.area); }
-  if (req.body.status !== undefined) { sets.push('status = ?'); params.push(req.body.status); }
-  if (req.body.currentGuests !== undefined) { sets.push('current_guests = ?'); params.push(req.body.currentGuests); }
+  if (req.body.status !== undefined) {
+    sets.push('status = ?');
+    params.push(req.body.status);
+    if (req.body.status === 'available') {
+      sets.push("seated_at = NULL, current_guests = 0, current_customer_name = '', current_customer_phone = ''");
+    } else if (req.body.status === 'occupied') {
+      sets.push('seated_at = COALESCE(seated_at, NOW())');
+    }
+  }
+  if (req.body.currentGuests !== undefined && req.body.status !== 'available') { sets.push('current_guests = ?'); params.push(req.body.currentGuests); }
   if (req.body.active !== undefined) { sets.push('active = ?'); params.push(req.body.active ? 1 : 0); }
   if (sets.length > 0) {
     params.push(id);
-    await query(`UPDATE cafe_tables SET ${sets.join(', ')} WHERE id = ?`, params);
+    try {
+      await query(`UPDATE cafe_tables SET ${sets.join(', ')} WHERE id = ?`, params);
+    } catch (error) {
+      if (error?.code === 'ER_DUP_ENTRY') throw new HttpError(409, `Table ${req.body.tableNumber} already exists`);
+      throw error;
+    }
   }
   const rows = await query(`${TABLE_OCCUPANCY_SELECT} WHERE t.id = ? ${TABLE_GROUP_BY}`, [id]);
   const io = req.app.get('io');
@@ -301,6 +345,17 @@ router.patch('/:id', requireRole('owner', 'manager', 'cashier'), validateBody(ta
 router.delete('/:id', requireRole('owner', 'manager'), asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(400, 'Invalid table id');
+  const existing = await query('SELECT id, table_number FROM cafe_tables WHERE id = ? LIMIT 1', [id]);
+  if (!existing[0]) throw new HttpError(404, 'Table not found');
+  const activeOrders = await query(
+    `SELECT COUNT(*) AS cnt FROM orders
+     WHERE table_number = ?
+       AND (status IN ('received', 'preparing', 'ready') OR (status = 'served' AND payment_status = 'unpaid'))`,
+    [existing[0].table_number],
+  );
+  if (Number(activeOrders[0]?.cnt || 0) > 0) {
+    throw new HttpError(409, 'Cannot delete a table with active or unpaid orders');
+  }
   const result = await query('DELETE FROM cafe_tables WHERE id = ?', [id]);
   if (!result.affectedRows) throw new HttpError(404, 'Table not found');
   res.status(204).end();

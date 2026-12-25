@@ -159,10 +159,15 @@ router.get('/', asyncHandler(async (req, res) => {
   let rawItems = [];
   if (search) {
     // Primary search via MongoDB text index on { name: 'text', description: 'text' }
-    rawItems = await MenuItem.find({ ...itemFilter, $text: { $search: search } })
-      .populate('category', 'name slug')
-      .sort({ score: { $meta: 'textScore' }, sortOrder: 1, name: 1 })
-      .lean();
+    // Gracefully falls back to regex if text index has not been created yet on a fresh database
+    try {
+      rawItems = await MenuItem.find({ ...itemFilter, $text: { $search: search } })
+        .populate('category', 'name slug')
+        .sort({ score: { $meta: 'textScore' }, sortOrder: 1, name: 1 })
+        .lean();
+    } catch {
+      rawItems = [];
+    }
     if (rawItems.length === 0) {
       const partial = new RegExp(escapeRegex(search), 'i');
       rawItems = await MenuItem.find({ ...itemFilter, $or: [{ name: partial }, { description: partial }] })
@@ -201,12 +206,8 @@ router.get('/items', manager, asyncHandler(async (req, res) => {
   res.json({ items: items.map(itemDto) });
 }));
 router.post('/items', manager, validateBody(itemSchema), asyncHandler(async (req, res) => createItem(req.body, req, res)));
-router.patch('/items/:id/availability', manager, validateBody(z.object({ available: z.boolean() }).strict()), asyncHandler(async (req, res) => {
-  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(400, 'Invalid menu item id');
-  const item = await MenuItem.findByIdAndUpdate(req.params.id, { available: req.body.available }, { new: true, runValidators: true }).populate('category', 'name slug').lean();
-  if (!item) throw new HttpError(404, 'Menu item not found');
-  broadcastMenuUpdate(req);
-  res.json({ item: itemDto(item) });
+router.patch('/items/:id/availability', manager, validateBody(availabilitySchema), asyncHandler(async (req, res) => {
+  return updateItem(req.params.id, { available: req.body.available ?? req.body.is_available }, req, res);
 }));
 router.patch('/items/:id', manager, validateBody(itemPatchSchema), asyncHandler(async (req, res) => updateItem(req.params.id, req.body, req, res)));
 router.delete('/items/:id', manager, asyncHandler(async (req, res) => deleteItem(req.params.id, req, res)));

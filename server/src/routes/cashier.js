@@ -58,6 +58,7 @@ router.post('/orders/:id/pay', cashier, validateBody(z.object({ method: z.enum([
     if (!order) throw new HttpError(404, 'Order not found');
     if (order.status === 'cancelled') throw new HttpError(409, 'Cancelled orders cannot be paid');
     if (order.payment_status === 'paid') throw new HttpError(409, 'Order is already paid');
+    if (order.payment_status !== 'unpaid') throw new HttpError(409, 'Only unpaid orders can be paid');
 
     const subtotal = Number(order.subtotal);
     const [calcRows] = await conn.execute(
@@ -89,23 +90,33 @@ router.post('/orders/:id/pay', cashier, validateBody(z.object({ method: z.enum([
   });
 
   const itemRows = await query('SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC', [orderId]);
-  const payload = {
+  const publicPayload = {
     id: String(updatedOrder.id),
     orderNumber: updatedOrder.order_number,
-    customerName: updatedOrder.customer_name,
-    phone: updatedOrder.phone || '',
     tableNumber: updatedOrder.table_number ?? null,
     status: updatedOrder.status,
     paymentMethod: updatedOrder.payment_method,
     paymentStatus: updatedOrder.payment_status,
+    subtotal: Number(updatedOrder.subtotal),
+    tax: Number(updatedOrder.tax),
     total: Number(updatedOrder.total),
     items: itemRows.map(r => ({ id: r.menu_item_id, name: r.item_name, quantity: r.quantity, unitPrice: Number(r.unit_price), itemNote: r.item_note || '' })),
     createdAt: updatedOrder.created_at,
+    updatedAt: updatedOrder.updated_at,
+  };
+  const payload = {
+    ...publicPayload,
+    customerName: updatedOrder.customer_name,
+    phone: updatedOrder.phone || '',
   };
   const io = req.app.get('io');
   if (io) {
-    io.to('staff').emit('order:status', { order: payload });
-    io.to('staff').emit('order_updated', payload);
+    io.to('staff').to('ops').emit('order:status', { order: payload });
+    const orderRoom = `order:${String(updatedOrder.id)}`;
+    const target = updatedOrder.table_number
+      ? io.to('staff').to('ops').to(orderRoom).to(`table:${String(updatedOrder.table_number)}`)
+      : io.to('staff').to('ops').to(orderRoom);
+    target.emit('order_updated', publicPayload);
     if (updatedOrder.table_number) io.to('staff').emit('table:updated', { tableNumber: updatedOrder.table_number, reason: 'order_paid' });
     if (updatedOrder.phone) io.to('staff').emit('customer:updated', { phone: updatedOrder.phone });
   }
@@ -130,6 +141,27 @@ router.post('/orders/:id/refund', requireRole('owner', 'manager'), asyncHandler(
     const [refreshed] = await conn.execute('SELECT * FROM orders WHERE id = ?', [orderId]);
     return refreshed[0];
   });
+  const refundPublic = {
+    id: String(refundedOrder.id),
+    orderNumber: refundedOrder.order_number,
+    tableNumber: refundedOrder.table_number ?? null,
+    status: refundedOrder.status,
+    paymentMethod: refundedOrder.payment_method,
+    paymentStatus: refundedOrder.payment_status,
+    total: Number(refundedOrder.total),
+    updatedAt: refundedOrder.updated_at,
+  };
+  const io = req.app.get('io');
+  if (io) {
+    io.to('staff').to('ops').emit('order:status', { order: { ...refundPublic, customerName: refundedOrder.customer_name, phone: refundedOrder.phone || '' } });
+    const orderRoom = `order:${String(refundedOrder.id)}`;
+    const target = refundedOrder.table_number
+      ? io.to('staff').to('ops').to(orderRoom).to(`table:${String(refundedOrder.table_number)}`)
+      : io.to('staff').to('ops').to(orderRoom);
+    target.emit('order_updated', refundPublic);
+    if (refundedOrder.table_number) io.to('staff').emit('table:updated', { tableNumber: refundedOrder.table_number, reason: 'order_refunded' });
+    if (refundedOrder.phone) io.to('staff').emit('customer:updated', { phone: refundedOrder.phone });
+  }
   res.json({ order: { id: String(refundedOrder.id), orderNumber: refundedOrder.order_number, paymentStatus: refundedOrder.payment_status, total: Number(refundedOrder.total) } });
 }));
 

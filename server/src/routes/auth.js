@@ -25,8 +25,10 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) =
   res.json({ user: req.session.user });
 }));
 
-router.post('/logout', requireAuth, asyncHandler(async (req, res) => {
-  await new Promise((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));
+router.post('/logout', asyncHandler(async (req, res) => {
+  if (req.session) {
+    await new Promise((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));
+  }
   const isProduction = process.env.NODE_ENV === 'production';
   res.clearCookie(process.env.SESSION_NAME || 'brew.sid', { httpOnly: true, sameSite: isProduction ? 'none' : 'lax', secure: isProduction });
   res.status(204).end();
@@ -36,8 +38,17 @@ router.get('/me', requireAuth, asyncHandler(async (req, res) => {
   const userId = Number(req.session.user.id);
   if (!Number.isSafeInteger(userId) || userId < 1) throw new HttpError(401, 'Authentication required');
   const rows = await query('SELECT id, name, email, role, active FROM users WHERE id = ? AND active = 1 LIMIT 1', [userId]);
-  if (!rows[0]) throw new HttpError(401, 'Authentication required');
-  res.json({ user: publicUser(rows[0]) });
+  if (!rows[0]) {
+    if (req.session) {
+      await new Promise(resolve => req.session.destroy(() => resolve()));
+    }
+    const isProduction = process.env.NODE_ENV === 'production';
+    res.clearCookie(process.env.SESSION_NAME || 'brew.sid', { httpOnly: true, sameSite: isProduction ? 'none' : 'lax', secure: isProduction });
+    throw new HttpError(401, 'Authentication required');
+  }
+  const freshUser = publicUser(rows[0]);
+  req.session.user = freshUser;
+  res.json({ user: freshUser });
 }));
 
 export default router;

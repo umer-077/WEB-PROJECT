@@ -1,5 +1,5 @@
 import { get, put } from '@vercel/blob';
-import { validateUnifiedTableAccess } from '../lib/menuCatalog.js';
+import { computeAuthoritativeLine, validateUnifiedTableAccess } from '../lib/menuCatalog.js';
 import {
   applyPosAction,
   buildCleanSlateState,
@@ -11,9 +11,34 @@ import { getStaffFromRequest } from '../lib/staffAuth.js';
 
 const BLOB_PATH = 'brew-house/pos-live-state-v5.json';
 
-// Warm-instance memory cache and write mutex so concurrent mutations never clobber each other
+// Warm-instance memory cache, write mutex, and public mutation rate-limit bucket
 let memoryState = null;
 let writeQueue = Promise.resolve();
+const PUBLIC_RATE_WINDOW_MS = 5 * 60 * 1000;
+const PUBLIC_RATE_MAX = 40;
+const publicRateBuckets = new Map();
+
+function getClientIp(req) {
+  const fwd = req?.headers?.['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  return String(req?.socket?.remoteAddress || 'unknown');
+}
+
+function checkPublicRateLimit(ip) {
+  const now = Date.now();
+  const entry = publicRateBuckets.get(ip);
+  if (!entry || now - entry.firstAt > PUBLIC_RATE_WINDOW_MS) {
+    if (publicRateBuckets.size >= 500) {
+      const oldest = publicRateBuckets.keys().next().value;
+      if (oldest) publicRateBuckets.delete(oldest);
+    }
+    publicRateBuckets.set(ip, { count: 1, firstAt: now });
+    return true;
+  }
+  if (entry.count >= PUBLIC_RATE_MAX) return false;
+  entry.count += 1;
+  return true;
+}
 
 const ACTION_ROLES = {
   // Public customer actions (verified via table NFC key)
@@ -43,7 +68,20 @@ function hasBlobCredentials() {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 }
 
-function sanitizeOrderForCustomer(order, receiptSentAt = null) {
+function resolveOrderReceiptSentAt(order, receiptInfo) {
+  if (!order) return null;
+  if (order.receiptSentAt) return order.receiptSentAt;
+  if (!receiptInfo?.sentAt) return null;
+  if (receiptInfo.tableSessionId && order.tableSessionId) {
+    return receiptInfo.tableSessionId === order.tableSessionId ? receiptInfo.sentAt : null;
+  }
+  if (order.createdAt && receiptInfo.sentAt < order.createdAt) {
+    return null;
+  }
+  return receiptInfo.sentAt;
+}
+
+function sanitizeOrderForCustomer(order, receiptInfo = null) {
   if (!order) return null;
   const rawStatus = order.orderStatus || order.status || order.stage;
   return {
@@ -61,7 +99,7 @@ function sanitizeOrderForCustomer(order, receiptSentAt = null) {
     tax: Number(order.tax || 0),
     grandTotal: Number(order.grandTotal || 0),
     items: Array.isArray(order.items) ? order.items : [],
-    receiptSentAt: order.receiptSentAt || receiptSentAt || null,
+    receiptSentAt: resolveOrderReceiptSentAt(order, receiptInfo),
     createdAt: order.createdAt || null,
     updatedAt: order.updatedAt || null,
   };
@@ -75,7 +113,7 @@ function normalizeStrongEtag(rawEtag) {
   return trimmed.replace(/^W\//i, '');
 }
 
-async function readCloudStateWithMeta() {
+async function readCloudStateWithMeta({ throwOnTransientError = false } = {}) {
   if (!hasBlobCredentials()) {
     if (!memoryState) memoryState = buildCleanSlateState();
     return { state: memoryState, etag: null, storage: 'memory' };
@@ -90,23 +128,39 @@ async function readCloudStateWithMeta() {
       const etag = normalizeStrongEtag(result.blob?.etag || result.headers?.get?.('etag') || null);
       return { state: parsed, etag, storage: 'vercel-blob' };
     }
+    if (result && result.statusCode && result.statusCode !== 404) {
+      throw new Error(`Unexpected Blob status ${result.statusCode}`);
+    }
   } catch (err) {
+    const status = err?.status || err?.statusCode;
     const msg = String(err?.message || err || '');
-    if (!/not\s*found|404|does not exist/i.test(msg)) {
-      console.warn('[pos-sync] Blob read fallback:', msg);
+    const isNotFound = status === 404 || /not\s*found|404|does not exist|BlobNotFound/i.test(msg);
+    if (!isNotFound) {
+      console.warn('[pos-sync] Blob read error:', msg);
+      if (throwOnTransientError) {
+        const transientErr = new Error('Cloud POS storage is temporarily unavailable. Please retry.');
+        transientErr.status = 503;
+        throw transientErr;
+      }
+      if (memoryState) {
+        return { state: ensureValidPosState(memoryState), etag: null, storage: 'memory-fallback' };
+      }
+      const transientErr = new Error('Cloud POS storage is temporarily unavailable. Please retry.');
+      transientErr.status = 503;
+      throw transientErr;
     }
   }
 
-  const initial = memoryState ? ensureValidPosState(memoryState) : buildCleanSlateState();
+  const initial = buildCleanSlateState();
   memoryState = initial;
-  return { state: initial, etag: null, storage: hasBlobCredentials() ? 'vercel-blob' : 'memory' };
+  return { state: initial, etag: null, storage: 'vercel-blob' };
 }
 
 async function writeCloudState(nextState, expectedEtag = null) {
   const valid = ensureValidPosState(nextState);
-  memoryState = valid;
 
   if (!hasBlobCredentials()) {
+    memoryState = valid;
     return { state: valid, storage: 'memory' };
   }
 
@@ -121,6 +175,7 @@ async function writeCloudState(nextState, expectedEtag = null) {
 
   try {
     await put(BLOB_PATH, JSON.stringify(valid), putOptions);
+    memoryState = valid;
     return { state: valid, storage: 'vercel-blob' };
   } catch (err) {
     const status = err?.status || err?.statusCode;
@@ -131,7 +186,9 @@ async function writeCloudState(nextState, expectedEtag = null) {
       throw conflictErr;
     }
     console.warn('[pos-sync] Blob write error:', msg);
-    return { state: valid, storage: 'memory-fallback' };
+    const writeErr = new Error('Failed to persist POS update to cloud storage.');
+    writeErr.status = 503;
+    throw writeErr;
   }
 }
 
@@ -141,13 +198,21 @@ function enqueueMutation(fn) {
   return task;
 }
 
+function delayMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function applyAtomicCloudMutation(action, payload) {
   return enqueueMutation(async () => {
     const maxAttempts = 4;
     let prevEtag = null;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      const { state: current, etag } = await readCloudStateWithMeta();
+      const { state: current, etag } = await readCloudStateWithMeta({ throwOnTransientError: true });
       const next = applyPosAction(current, action, payload);
+      // If the reducer returned the exact same state (e.g. idempotent duplicate or no-op), skip writing.
+      if (next === current) {
+        return { state: current, storage: hasBlobCredentials() ? 'vercel-blob' : 'memory' };
+      }
       // If ifMatch failed even though the blob's ETag didn't change on re-read,
       // the store rejected the ETag representation itself (not a concurrent edit) — fall back to unconditional overwrite.
       const useEtag = (attempt > 1 && etag && etag === prevEtag) ? null : etag;
@@ -156,12 +221,15 @@ async function applyAtomicCloudMutation(action, payload) {
         return await writeCloudState(next, useEtag);
       } catch (err) {
         if (err?.code === 'CONFLICT' && attempt < maxAttempts) {
+          await delayMs(25 + Math.floor(Math.random() * 55));
           continue;
         }
         throw err;
       }
     }
-    throw new Error('Failed to persist POS update after concurrent retries.');
+    const err = new Error('Failed to persist POS update after concurrent retries.');
+    err.status = 409;
+    throw err;
   });
 }
 
@@ -177,6 +245,10 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const scope = String(req.query?.scope || '').trim().toLowerCase();
+      if (scope && !['order', 'table', 'queue'].includes(scope)) {
+        res.status(400).json({ ok: false, error: 'Unsupported scope parameter.' });
+        return;
+      }
 
       // Public non-PII scoped endpoints for customer order tracking, NFC table tab, and pickup queue
       if (scope === 'order') {
@@ -194,7 +266,7 @@ export default async function handler(req, res) {
         const receiptInfo = state.receipts?.[found.tableNumber] || null;
         res.status(200).json({
           ok: true,
-          order: sanitizeOrderForCustomer(found, receiptInfo?.sentAt || null),
+          order: sanitizeOrderForCustomer(found, receiptInfo),
           revision: state.revision,
           storage,
         });
@@ -215,15 +287,21 @@ export default async function handler(req, res) {
           return;
         }
         const { state, storage } = await readCloudStateWithMeta();
+        const tableRecord = (state.tables || []).find((t) => Number(t.tableNumber) === check.tableNumber) || null;
         const receiptInfo = state.receipts?.[check.tableNumber] || null;
         const orders = (state.orders || [])
           .filter((o) => Number(o.tableNumber) === check.tableNumber && !o.paid && o.stage !== 'cancelled')
-          .map((o) => sanitizeOrderForCustomer(o, receiptInfo?.sentAt || null));
+          .map((o) => sanitizeOrderForCustomer(o, receiptInfo));
+        const activeSessionId = tableRecord?.tableSessionId || null;
+        const validTableReceiptAt =
+          receiptInfo?.sentAt && (!receiptInfo.tableSessionId || receiptInfo.tableSessionId === activeSessionId)
+            ? receiptInfo.sentAt
+            : null;
         res.status(200).json({
           ok: true,
           tableNumber: check.tableNumber,
           orders,
-          receiptSentAt: receiptInfo?.sentAt || null,
+          receiptSentAt: orders.length > 0 ? validTableReceiptAt : null,
           revision: state.revision,
           storage,
         });
@@ -311,17 +389,45 @@ export default async function handler(req, res) {
         res.status(400).json({ ok: false, error: 'Unsupported or missing POS action.' });
         return;
       }
+      if (payload !== undefined && (payload === null || typeof payload !== 'object' || Array.isArray(payload))) {
+        res.status(400).json({ ok: false, error: 'Invalid POS action payload.' });
+        return;
+      }
+      const safePayload = payload || {};
 
       const requiredRoles = ACTION_ROLES[action];
       let staff = null;
       if (requiredRoles === null) {
+        if (!checkPublicRateLimit(getClientIp(req))) {
+          res.status(429).json({ ok: false, error: 'Too many requests from this table. Please wait a moment and try again.' });
+          return;
+        }
+        if (action === 'nfc_order') {
+          const items = safePayload?.order?.items;
+          if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+            res.status(400).json({ ok: false, error: 'Order must contain between 1 and 50 items.' });
+            return;
+          }
+          const hasInvalidItem = items.some((line) => !line || typeof line !== 'object' || !computeAuthoritativeLine(line).verifiedFromCatalog);
+          if (hasInvalidItem) {
+            res.status(400).json({ ok: false, error: 'One or more ordered items are not on the active menu.' });
+            return;
+          }
+        }
+        if (action === 'service_request') {
+          const reqType = String(safePayload?.requestType || '').trim().toLowerCase();
+          if (reqType !== 'waiter' && reqType !== 'bill') {
+            res.status(400).json({ ok: false, error: 'Service requestType must be "waiter" or "bill".' });
+            return;
+          }
+        }
         // Public customer action — validate table 1..12 (and verify NFC key when supplied)
         const tableNumber = action === 'nfc_order'
-          ? (payload?.order?.tableNumber ?? payload?.tableNumber)
-          : payload?.tableNumber;
+          ? (safePayload?.order?.tableNumber ?? safePayload?.tableNumber)
+          : safePayload?.tableNumber;
         const nfcKey = action === 'nfc_order'
-          ? (payload?.order?.nfcKey || payload?.nfcKey)
-          : payload?.nfcKey;
+          ? (safePayload?.order?.nfcKey || safePayload?.nfcKey)
+          : safePayload?.nfcKey;
         const check = validateUnifiedTableAccess(tableNumber, nfcKey);
         if (!check.valid) {
           res.status(403).json({
@@ -349,17 +455,21 @@ export default async function handler(req, res) {
         }
       }
 
-      const { state: saved, storage } = await applyAtomicCloudMutation(action, payload || {});
+      const { state: saved, storage } = await applyAtomicCloudMutation(action, safePayload);
 
       // Never return full POS state / PII to unauthenticated customer requests
       if (requiredRoles === null && !staff) {
-        const createdId = action === 'nfc_order' ? String(payload?.order?.id || '') : '';
-        const savedOrder = createdId
-          ? (saved.orders || []).find((o) => String(o.id) === createdId)
+        const createdId = action === 'nfc_order' ? String(safePayload?.order?.id || '') : '';
+        const idemKey = action === 'nfc_order' ? String(safePayload?.order?.idempotencyKey || '').trim() : '';
+        const savedOrder = action === 'nfc_order'
+          ? (saved.orders || []).find(
+              (o) => (createdId && String(o.id) === createdId) || (idemKey && o.idempotencyKey === idemKey)
+            )
           : null;
+        const receiptInfo = savedOrder ? (saved.receipts?.[savedOrder.tableNumber] || null) : null;
         res.status(200).json({
           ok: true,
-          ...(savedOrder ? { order: sanitizeOrderForCustomer(savedOrder) } : {}),
+          ...(savedOrder ? { order: sanitizeOrderForCustomer(savedOrder, receiptInfo) } : {}),
           revision: saved.revision,
           storage,
         });

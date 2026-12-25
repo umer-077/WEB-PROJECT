@@ -8,7 +8,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { HttpError } from '../utils/errors.js';
 import { calculateOrderItems, createAccessToken, createOrderNumber, decrementBatchStock, hashAccessToken } from '../utils/order.js';
 import { normalizePhone } from '../utils/phone.js';
-import { requireVerifiedTableFromSession } from '../utils/tableSession.js';
+import { bindVerifiedTableSession, requireVerifiedTableFromSession, verifyTableAndKey } from '../utils/tableSession.js';
 import { syncCustomerStats } from '../utils/crmSync.js';
 
 const router = Router();
@@ -22,7 +22,15 @@ const inputItemSchema = z.object({
   addOn: z.string().max(60).optional(),
   itemNote: z.string().max(300).optional(),
 }).strict();
-const tableNumberSchema = z.union([z.literal(null), z.coerce.number().int().positive()]).optional();
+const strictPositiveInt = (max = 1000) => z.preprocess(
+  value => {
+    if (typeof value === 'boolean') return NaN;
+    if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+    return value;
+  },
+  z.number().int().positive().max(max),
+);
+const tableNumberSchema = z.union([z.literal(null), strictPositiveInt(1000)]).optional();
 const phoneSchema = z.string().trim().max(40).refine(value => value === '' || /^[+0-9 ()-]{7,20}$/.test(value), 'Enter a valid phone number');
 const customerOrderSchema = z.object({
   customerName: z.string().trim().min(1).max(120),
@@ -61,7 +69,7 @@ const editSchema = z.object({
   tableNumber: tableNumberSchema,
   orderNote: z.string().max(500).optional(),
   items: z.array(inputItemSchema).min(1).max(50).optional(),
-}).strict();
+}).strict().refine(data => Object.keys(data).length > 0, 'At least one field is required to update an order');
 const statusSchema = z.object({ status: z.enum(['received', 'preparing', 'ready', 'served', 'cancelled']) }).strict();
 const patchSchema = z.union([statusSchema, editSchema]);
 const transitions = { received: ['preparing', 'cancelled'], preparing: ['ready', 'cancelled'], ready: ['served', 'cancelled'], served: [], cancelled: [] };
@@ -238,11 +246,40 @@ router.get('/table-tab', asyncHandler(async (req, res) => {
 
 // ACID MySQL Transaction: creates order + order_items + customer upsert atomically
 router.post('/', validateBody(customerOrderSchema), asyncHandler(async (req, res) => {
-  const idemKey = String(req.body.idempotencyKey || '').trim();
-  const cachedOrder = getIdempotentOrder(idemKey);
+  const source = req.session?.user ? 'staff' : 'customer';
+  const createdBy = req.session?.user ? (Number(req.session.user.id) || null) : null;
+
+  // Verify customer table authorization BEFORE checking idempotency cache so an unauthenticated
+  // caller can never steal another guest's accessToken via a colliding idempotencyKey.
+  let verifiedCustomerTable = null;
+  if (source === 'customer') {
+    if (req.session?.verifiedTable?.tableNumber && req.session?.verifiedTable?.nfcKey) {
+      verifiedCustomerTable = await requireVerifiedTableFromSession(req);
+    } else if (req.body.tableNumber && req.body.nfcKey) {
+      const check = await verifyTableAndKey(req.body.tableNumber, req.body.nfcKey);
+      if (!check.valid) {
+        const msg = check.reason === 'disabled'
+          ? 'This table is currently disabled. Please ask a staff member for assistance.'
+          : 'Your table link has expired or changed. Please tap the NFC tag on your table again.';
+        throw new HttpError(403, msg);
+      }
+      verifiedCustomerTable = check.table;
+      bindVerifiedTableSession(req, check.table);
+    } else {
+      verifiedCustomerTable = await requireVerifiedTableFromSession(req);
+    }
+  }
+
+  const rawIdemKey = String(req.body.idempotencyKey || '').trim();
+  const actorScope = source === 'staff'
+    ? `staff:${String(req.session.user.id)}`
+    : `table:${String(verifiedCustomerTable.table_number)}:${String(req.sessionID || verifiedCustomerTable.nfc_key)}`;
+  const scopedIdemKey = rawIdemKey ? `${actorScope}::${rawIdemKey}` : '';
+  const cachedOrder = getIdempotentOrder(scopedIdemKey);
   if (cachedOrder) {
     return res.status(200).json(cachedOrder);
   }
+
   const { items, subtotal, taxRate } = await calculateOrderItems(req.body.items, req.body.paymentMethod);
   const accessToken = createAccessToken();
   const paymentMethod = ['counter', 'pay_at_counter'].includes(req.body.paymentMethod)
@@ -250,15 +287,12 @@ router.post('/', validateBody(customerOrderSchema), asyncHandler(async (req, res
     : ['online_placeholder', 'raast'].includes(req.body.paymentMethod) ? 'online' : req.body.paymentMethod;
   const orderNumber = createOrderNumber();
   const normalizedPhone = normalizePhone(req.body.phone);
-  const source = req.session?.user ? 'staff' : 'customer';
-  const createdBy = req.session?.user ? (Number(req.session.user.id) || null) : null;
 
   const createdOrderId = await withTransaction(async conn => {
     let tableId = null;
     let resolvedTableNumber = null;
     if (source === 'customer') {
-      // Security rule: never trust a tableNumber typed/sent by the customer browser.
-      // Always read & re-verify the table from the server-side Express session.
+      // Re-verify inside transaction so rotated/disabled tables cannot slip through
       const verifiedTable = await requireVerifiedTableFromSession(req, conn);
       tableId = verifiedTable.id;
       resolvedTableNumber = verifiedTable.table_number;
@@ -343,7 +377,7 @@ router.post('/', validateBody(customerOrderSchema), asyncHandler(async (req, res
     if (normalizedPhone) io.to('staff').emit('customer:updated', { phone: normalizedPhone });
   }
   const responsePayload = { id: String(order.id), orderNumber: order.order_number, accessToken, total: Number(order.total) };
-  rememberIdempotentOrder(idemKey, responsePayload);
+  rememberIdempotentOrder(scopedIdemKey, responsePayload);
   res.status(201).json(responsePayload);
 }));
 
@@ -372,12 +406,15 @@ router.get('/:id', asyncHandler(async (req, res) => {
 router.get('/', requireRole('owner', 'manager', 'cashier', 'kitchen'), asyncHandler(async (req, res) => {
   const params = [];
   let where = '';
-  if (typeof req.query.status === 'string' && req.query.status !== 'all') {
-    if (!['received', 'preparing', 'ready', 'served', 'cancelled'].includes(req.query.status)) throw new HttpError(400, 'Invalid status filter');
+  if (req.query.status !== undefined && req.query.status !== '' && req.query.status !== 'all') {
+    if (typeof req.query.status !== 'string' || !['received', 'preparing', 'ready', 'served', 'cancelled'].includes(req.query.status)) {
+      throw new HttpError(400, 'Invalid status filter');
+    }
     where = 'WHERE status = ?';
     params.push(req.query.status);
   }
-  const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 250);
+  const parsedLimit = Number.parseInt(String(req.query.limit ?? ''), 10);
+  const limit = Math.min(Math.max(Number.isSafeInteger(parsedLimit) && parsedLimit > 0 ? parsedLimit : 100, 1), 250);
   const orders = await query(`SELECT * FROM orders ${where} ORDER BY created_at DESC LIMIT ${limit}`, params);
   if (!orders.length) return res.json({ orders: [] });
   const ids = orders.map(order => order.id);
@@ -412,6 +449,10 @@ router.patch('/:id', requireRole('owner', 'manager', 'cashier', 'kitchen'), vali
 
   const recalculated = req.body.items ? await calculateOrderItems(req.body.items, found.order.payment_method) : null;
 
+  const nextCustomerName = req.body.customerName ?? found.order.customer_name;
+  const oldPhone = normalizePhone(found.order.phone);
+  const nextPhone = req.body.phone !== undefined ? normalizePhone(req.body.phone) : oldPhone;
+
   await withTransaction(async conn => {
     let tableId = found.order.table_id;
     let tableNumber = found.order.table_number;
@@ -427,6 +468,19 @@ router.patch('/:id', requireRole('owner', 'manager', 'cashier', 'kitchen'), vali
       }
     }
 
+    let customerId = found.order.customer_id ?? null;
+    if (nextPhone) {
+      await conn.execute(
+        `INSERT INTO customers (name, phone) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE name = IF(VALUES(name) <> '', VALUES(name), name)`,
+        [nextCustomerName, nextPhone],
+      );
+      const [custRows] = await conn.execute('SELECT id FROM customers WHERE phone = ? LIMIT 1', [nextPhone]);
+      customerId = custRows[0]?.id ?? null;
+    } else if (req.body.phone !== undefined) {
+      customerId = null;
+    }
+
     let subtotal = Number(found.order.subtotal);
     let tax = Number(found.order.tax);
     let total = Number(found.order.total);
@@ -439,11 +493,12 @@ router.patch('/:id', requireRole('owner', 'manager', 'cashier', 'kitchen'), vali
 
     await conn.execute(
       `UPDATE orders
-       SET customer_name = ?, phone = ?, table_id = ?, table_number = ?, order_note = ?, subtotal = ?, tax = ?, total = ?
+       SET customer_id = ?, customer_name = ?, phone = ?, table_id = ?, table_number = ?, order_note = ?, subtotal = ?, tax = ?, total = ?
        WHERE id = ?`,
       [
-        req.body.customerName ?? found.order.customer_name,
-        req.body.phone !== undefined ? normalizePhone(req.body.phone) : found.order.phone,
+        customerId,
+        nextCustomerName,
+        nextPhone,
         tableId, tableNumber,
         req.body.orderNote ?? found.order.order_note,
         subtotal, tax, total, orderId,
@@ -464,10 +519,26 @@ router.patch('/:id', requireRole('owner', 'manager', 'cashier', 'kitchen'), vali
         );
       }
     }
+
+    if (oldPhone && oldPhone !== nextPhone) {
+      await syncCustomerStats(conn, oldPhone);
+    }
+    if (nextPhone) {
+      await syncCustomerStats(conn, nextPhone, nextCustomerName);
+    }
   });
 
   const refreshed = await fetchOrderWithItems(orderId);
   emitOrderUpdated(req, refreshed.order, refreshed.items);
+  const io = req.app.get('io');
+  if (io) {
+    if (oldPhone && oldPhone !== nextPhone) io.to('staff').emit('customer:updated', { phone: oldPhone });
+    if (nextPhone) io.to('staff').emit('customer:updated', { phone: nextPhone });
+    if (found.order.table_number !== refreshed.order.table_number) {
+      if (found.order.table_number) io.to('staff').emit('table:updated', { tableNumber: found.order.table_number, reason: 'order_moved' });
+      if (refreshed.order.table_number) io.to('staff').emit('table:updated', { tableNumber: refreshed.order.table_number, reason: 'order_moved' });
+    }
+  }
   res.json({ order: staffOrderDto(refreshed.order, refreshed.items) });
 }));
 
