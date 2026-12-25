@@ -12025,3 +12025,164 @@ html {
     font-size: 13px;
   }
 }
+
+/* ==========================================================================
+   MOBILE HOME & FLOATING PILL POLISH (ZERO OVERLAP ON <= 640px PHONES)
+   ========================================================================== */
+.hb-nfc-label-short {
+  display: none;
+}
+
+@media (max-width: 809px) {
+  /* Separate carousel dots (bottom-left) from "Today" cloud sticker (bottom-right) — zero overlap! */
+  .hb-hero-photo-frame .hb-hero-dots {
+    left: 12px;
+    bottom: 12px;
+    transform: none;
+    gap: 6px;
+    padding: 5px 8px;
+  }
+
+  .hb-hero-photo-frame .hb-hero-dot {
+    width: 7px;
+    height: 7px;
+  }
+
+  .hb-hero-photo-frame .hb-hero-dot.is-active {
+    width: 18px;
+  }
+
+  .hb-hero-sticker-left {
+    top: -14px !important;
+    left: 6px !important;
+  }
+
+  .hb-hero-sticker-left .hb-sticker-size-xl {
+    width: 74px !important;
+    height: 74px !important;
+  }
+
+  .hb-hero-sticker-left .hb-sticker-size-xl .hb-sticker-text {
+    font-size: 11.5px !important;
+    line-height: 1.05 !important;
+    padding: 6px !important;
+  }
+
+  .hb-hero-sticker-right {
+    bottom: 8px !important;
+    right: 8px !important;
+  }
+
+  .hb-hero-sticker-right .hb-sticker-cloud.hb-sticker-size-xl {
+    width: 130px !important;
+    height: 88px !important;
+  }
+
+  .hb-hero-sticker-right .hb-today-cloud-title {
+    font-size: 15px !important;
+  }
+
+  .hb-hero-sticker-right .hb-today-cloud-sub {
+    font-size: 8.2px !important;
+    gap: 3px !important;
+    margin-top: 2px !important;
+    padding: 0 6px !important;
+  }
+
+  .hb-hero-sticker-right .hb-status-dot {
+    width: 6px !important;
+    height: 6px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Crisp, proportional marquee ribbon on narrow phone screens */
+  .hb-marquee {
+    padding: 12px 0 !important;
+  }
+
+  .hb-marquee-group,
+  .hb-marquee-item {
+    gap: 18px !important;
+  }
+
+  .hb-marquee-item {
+    font-size: 22px !important;
+  }
+
+  .hb-marquee-burst {
+    width: 22px !important;
+    height: 22px !important;
+  }
+
+  /* Balanced 2-column signature coffee showcase cards (zero cramped 5-line text or giant badges!) */
+  .hb-home-showcase-grid {
+    gap: 10px !important;
+  }
+
+  .hb-home-showcase-grid .hb-pick-photo {
+    aspect-ratio: 4 / 3 !important;
+  }
+
+  .hb-home-showcase-grid .hb-pick-footer-bar.hb-showcase-card-copy {
+    padding: 12px 12px 14px !important;
+    gap: 5px !important;
+  }
+
+  .hb-home-showcase-grid .hb-pick-footer-bar .hb-h4 {
+    font-size: 16px !important;
+    line-height: 1.15 !important;
+  }
+
+  .hb-home-showcase-grid .hb-showcase-card-note {
+    font-size: 12px !important;
+    line-height: 1.38 !important;
+  }
+
+  .hb-first-card-burst {
+    top: 8px !important;
+    right: 8px !important;
+  }
+
+  .hb-first-card-burst .hb-sticker-size-sm {
+    width: 60px !important;
+    height: 60px !important;
+  }
+
+  .hb-first-card-burst .hb-sticker-size-sm .hb-sticker-text {
+    font-size: 10.5px !important;
+    line-height: 1.05 !important;
+    padding: 6px !important;
+  }
+
+  /* Compact non-obstructive floating Table Menu pill on mobile (stops blocking headings & cards!) */
+  .hb-nfc-label-full {
+    display: none;
+  }
+
+  .hb-nfc-label-short {
+    display: inline;
+  }
+
+  .hb-nfc-return-wrap {
+    bottom: max(10px, env(safe-area-inset-bottom, 10px)) !important;
+    right: 10px !important;
+  }
+
+  .hb-nfc-return-pill {
+    height: 38px !important;
+    padding: 4px 12px 4px 5px !important;
+    font-size: 11.5px !important;
+    gap: 6px !important;
+  }
+
+  .hb-nfc-return-emblem {
+    width: 24px !important;
+    height: 24px !important;
+  }
+
+  .hb-nfc-return-emblem svg {
+    width: 14px;
+    height: 14px;
+  }
+}
