@@ -1624,6 +1624,71 @@ function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
 
 function CashierChecksDrawerView({ posState, metrics, onPrintTicket }) {
   const checks = posState.settledChecks || [];
+  const [payFilter, setPayFilter] = useState('all');
+  const [search, setSearch] = useState('');
+
+  const filteredChecks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return checks.filter((chk) => {
+      if (payFilter === 'cash' && chk.paymentMethod !== 'Cash') return false;
+      if (payFilter === 'card' && chk.paymentMethod !== 'Card') return false;
+      if (payFilter === 'qr' && chk.paymentMethod !== 'QR Pay') return false;
+      if (!q) return true;
+      const hay = `${chk.checkNumber} ${chk.tableCode} ${chk.guestName} ${(chk.orderNumbers || []).join(' ')} ${chk.cashier} ${chk.waiter}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [checks, payFilter, search]);
+
+  const shiftTaxTotals = useMemo(() => {
+    return checks.reduce(
+      (acc, c) => {
+        if (c.voided) return acc;
+        acc.subtotal += Number(c.subtotal || 0);
+        acc.tax += Number(c.tax || 0);
+        acc.total += Number(c.total || 0);
+        return acc;
+      },
+      { subtotal: 0, tax: 0, total: 0 }
+    );
+  }, [checks]);
+
+  function formatCheckGuest(chk) {
+    const raw = String(chk.guestName || '').trim();
+    if (!raw) return 'Walk-in Guest';
+    const stripped = raw.replace(new RegExp(`^Table\\s*${chk.tableCode}\\s*`, 'i'), '').trim();
+    return stripped || 'Table Guest';
+  }
+
+  function handleExportCsv() {
+    if (!checks.length) return;
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['Check #', 'Table', 'Guest', 'Payment', 'Orders', 'Subtotal (PKR)', 'PRA GST (PKR)', 'Total (PKR)', 'Cashier', 'Waiter', 'Time'],
+      ...checks.map((c) => [
+        c.checkNumber,
+        c.tableCode,
+        formatCheckGuest(c),
+        c.voided ? 'VOIDED' : c.paymentMethod,
+        (c.orderNumbers || []).join(' '),
+        Number(c.subtotal || 0),
+        Number(c.tax || 0),
+        Number(c.total || 0),
+        c.cashier || '',
+        c.waiter || '',
+        c.settledAt || '',
+      ]),
+    ];
+    const csv = rows.map((r) => r.map(esc).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `brew-house-checks-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
 
   function openCheck(chk) {
     onPrintTicket({
@@ -1654,7 +1719,25 @@ function CashierChecksDrawerView({ posState, metrics, onPrintTicket }) {
       <div className="bhpos-page-head">
         <div>
           <h1 className="bhpos-page-title">Guest Checks</h1>
-          <p className="bhpos-page-sub">Shift drawer totals and settled receipts</p>
+          <p className="bhpos-page-sub">Shift drawer totals, PRA GST breakdown, and settled receipts</p>
+        </div>
+
+        <div className="bhpos-head-meta">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={checks.length === 0}
+            className="bhpos-btn-ivory"
+          >
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="bhpos-btn-crimson"
+          >
+            Print Shift Summary
+          </button>
         </div>
       </div>
 
@@ -1688,31 +1771,67 @@ function CashierChecksDrawerView({ posState, metrics, onPrintTicket }) {
 
         <article className="bhpos-kpi-card">
           <div className="bhpos-kpi-top">
-            <span className="bhpos-kpi-label">Settled Checks (GC)</span>
-            <span className="bhpos-badge bhpos-badge-espresso">{checks.length} GCs</span>
+            <span className="bhpos-kpi-label">Settled Checks</span>
+            <span className="bhpos-badge bhpos-badge-espresso">{plural(checks.length, 'Check')}</span>
           </div>
           <p className="bhpos-kpi-val bhpos-tabular">{money(metrics.settledCashFlow)}</p>
-          <p className="bhpos-kpi-foot"><span>Total collected this shift</span></p>
+          <p className="bhpos-kpi-foot">
+            <span className="bhpos-tabular">
+              Subtotal {money(shiftTaxTotals.subtotal)} · GST {money(shiftTaxTotals.tax)}
+            </span>
+          </p>
         </article>
       </section>
 
       <section className="bhpos-panel">
-        <div className="bhpos-panel-head">
+        <div className="bhpos-panel-head bhpos-checks-head">
           <div>
-            <h2 className="bhpos-panel-title">Settled Guest Checks (GC Archive)</h2>
+            <h2 className="bhpos-panel-title">Settled Receipts</h2>
             <p className="bhpos-panel-sub">Click any check to view or reprint the 80mm thermal receipt</p>
+          </div>
+
+          <div className="bhpos-checks-toolbar">
+            <div className="bhpos-filter-group" role="group" aria-label="Filter receipts by payment method">
+              {[
+                { id: 'all', label: `All (${checks.length})` },
+                { id: 'cash', label: 'Cash' },
+                { id: 'card', label: 'Card' },
+                { id: 'qr', label: 'QR / Raast' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setPayFilter(f.id)}
+                  className={`bhpos-filter-pill ${payFilter === f.id ? 'is-active' : ''}`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search GC#, table, guest…"
+              aria-label="Search settled guest checks"
+              className="bhpos-checks-search"
+            />
           </div>
         </div>
 
         <div className="bhpos-stack">
           {checks.length === 0 ? (
             <div className="bhpos-empty">
-              No Guest Checks (GC) settled yet this shift. Settle any table bill or punch a paid counter order to generate your first GC!
+              No Guest Checks settled yet this shift. Settle any table bill or punch a paid counter order to generate your first receipt.
+            </div>
+          ) : filteredChecks.length === 0 ? (
+            <div className="bhpos-empty">
+              No settled receipts match your current filter.
             </div>
           ) : (
             <div className="bhpos-table-wrap">
               <table className="bhpos-table">
-                <caption className="bhpos-table-caption">Settled Guest Checks (GC Archive)</caption>
+                <caption className="bhpos-table-caption">Settled Guest Checks Archive</caption>
                 <thead>
                   <tr>
                     <th scope="col">Check</th>
@@ -1724,13 +1843,13 @@ function CashierChecksDrawerView({ posState, metrics, onPrintTicket }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {checks.map((chk) => (
-                    <tr key={chk.id}>
+                  {filteredChecks.map((chk) => (
+                    <tr key={chk.id} className="bhpos-check-row" onClick={() => openCheck(chk)}>
                       <td>
                         <span className="bhpos-badge bhpos-badge-espresso">{chk.checkNumber}</span>
                       </td>
                       <td>
-                        <strong style={{ fontSize: 13.5 }}>{chk.tableCode} · {chk.guestName}</strong>
+                        <strong style={{ fontSize: 13.5 }}>{chk.tableCode} · {formatCheckGuest(chk)}</strong>
                       </td>
                       <td>
                         <span className={`bhpos-badge ${chk.voided ? 'bhpos-badge-crimson' : 'bhpos-badge-sage'}`}>
@@ -1738,14 +1857,23 @@ function CashierChecksDrawerView({ posState, metrics, onPrintTicket }) {
                         </span>
                       </td>
                       <td className="bhpos-guest-sub">
-                        {(chk.orderNumbers || []).join(', ')} · Cashier: {chk.cashier} · Waiter: {chk.waiter} · {formatClock(chk.settledAt)}
+                        {(chk.orderNumbers || []).join(', ')} · {chk.cashier} · {chk.waiter} · {formatClock(chk.settledAt)}
                       </td>
                       <td>
                         <strong className="bhpos-delta-in bhpos-tabular">{money(chk.total)}</strong>
                       </td>
                       <td>
-                        <button type="button" onClick={() => openCheck(chk)} className="bhpos-btn-ivory">
-                          🧾 Reprint GC
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); openCheck(chk); }}
+                          className="bhpos-btn-ivory bhpos-print-btn"
+                        >
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <polyline points="6 9 6 2 18 2 18 9" />
+                            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                            <rect width="12" height="8" x="6" y="14" />
+                          </svg>
+                          <span>Print Receipt</span>
                         </button>
                       </td>
                     </tr>
