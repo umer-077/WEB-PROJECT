@@ -6,7 +6,7 @@ import { resolveFavoritePhoto } from '../lib/coffeeImages.js';
 import { GREETING_LINE, parseNaturalIntent, runBaristaBrain } from '../lib/baristaBrain.js';
 import { Barista3DCanvas } from './Barista3DCanvas.jsx';
 
-const HASAN_GREETING_AUDIO_URL = '/audio/hasan-greeting.mp3';
+const HASAN_GREETING_AUDIO_URL = '/audio/hasan-greeting.mp3?v=2';
 // Snappy 800ms silence debounce after latest speech transcript -> eliminates 2s+ dead mic pause!
 const SPEECH_PAUSE_COMMIT_MS = 800;
 
@@ -456,6 +456,7 @@ export function BaristaVoiceAgent({
   const ttsStreamAvailableRef = useRef(false);
   const ttsUrduFishAvailableRef = useRef(false);
   const nodeTtsAvailableRef = useRef(false);
+  const useUnifiedNodeTtsRef = useRef(true);
   const ttsFallbackNotifiedRef = useRef(false);
   const llmAvailableRef = useRef(true);
   const micPermittedRef = useRef(false);
@@ -599,9 +600,10 @@ export function BaristaVoiceAgent({
         .then((info) => {
           if (info?.ok) {
             nodeTtsAvailableRef.current = true;
-            if (!ttsFallbackNotifiedRef.current && !info.hasFishKey) {
+            useUnifiedNodeTtsRef.current = info.useUnifiedNodeTts !== false;
+            if (!ttsFallbackNotifiedRef.current) {
               ttsFallbackNotifiedRef.current = true;
-              console.info('[Hasan Voice] Using native bilingual neural TTS (ur-PK-AsadNeural + en-US-GuyNeural).');
+              console.info(`[Hasan Voice] Unified bilingual tone active (${info.primaryVoice || 'ur-PK-AsadNeural'}) across English & Urdu.`);
             }
           }
         })
@@ -797,8 +799,8 @@ export function BaristaVoiceAgent({
         const bestVoice = pickBestMaleBrowserVoice(voices, urduFlag);
         if (bestVoice) utter.voice = bestVoice;
         utter.lang = urduFlag ? (bestVoice?.lang || 'ur-PK') : (bestVoice?.lang || 'en-US');
-        utter.rate = urduFlag ? 0.98 : 1.02;
-        utter.pitch = urduFlag ? 0.96 : 0.94;
+        utter.rate = 0.98;
+        utter.pitch = 0.96;
         setVoiceEngineTag(urduFlag ? 'Browser Urdu' : 'Browser Voice');
         let t = 0;
         utter.onstart = () => {
@@ -863,9 +865,9 @@ export function BaristaVoiceAgent({
           return;
         }
         if (isStatic && fallbackText) {
-          const liveUrl = ttsStreamAvailableRef.current
-            ? `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&lang=en-US&v=64k`
-            : (nodeTtsAvailableRef.current ? `/api/tts?text=${encodeURIComponent(fallbackText)}&lang=en-US` : '');
+          const liveUrl = nodeTtsAvailableRef.current
+            ? `/api/tts?text=${encodeURIComponent(fallbackText)}&lang=en-US`
+            : (ttsStreamAvailableRef.current ? `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&lang=en-US&v=64k` : '');
           if (liveUrl) {
             audioQueueRef.current.unshift({ src: liveUrl, fallbackUrl: '', fallbackText, isStatic: false, isUrdu: false });
             playNextQueuedAudio(sessionId, afterAction);
@@ -896,10 +898,11 @@ export function BaristaVoiceAgent({
     }
   }, [flushPendingReveal, getSharedAudioElement, setVoiceLevel, startAudioLipSync, stopLipSync]);
 
-  // Enqueues a bilingual sentence with native pronunciation per language:
-  // - Urdu -> native Pakistani neural voice (`/api/tts?lang=ur-PK` -> ur-PK-AsadNeural + aerab/number refinement)
-  //   unless a dedicated FISH_URDU_VOICE_ID is configured
-  // - English -> Fish Audio streaming (`/api/tts/stream?lang=en-US`) with failover to `/api/tts?lang=en-US` (en-US-GuyNeural)
+  // Enqueues a bilingual sentence using ONE unified Hasan voice & tone across BOTH English & Urdu:
+  // - Default unified mode: `/api/tts` (`ur-PK-AsadNeural`, rate `-4%`) for BOTH English & Urdu so
+  //   Hasan's voice, pitch, and warm Lahore tone stay 100% consistent across languages.
+  // - Optional bilingual Fish override: if a dedicated Urdu-capable `FISH_URDU_VOICE_ID` is configured,
+  //   `/api/tts/stream` handles both with failover to `/api/tts`.
   const enqueueSpeechChunk = useCallback((sentence, sessionId, afterAction = 'idle', langHint = '') => {
     const isUrdu = isUrduSpeechText(sentence, langHint);
     const clean = sanitizeForSpeech(sentence, isUrdu);
@@ -915,18 +918,14 @@ export function BaristaVoiceAgent({
     let primarySrc = '';
     let fallbackUrl = '';
 
-    if (isUrdu) {
-      if (ttsUrduFishAvailableRef.current) {
-        primarySrc = fishUrl;
-        fallbackUrl = nodeUrl;
-      } else if (nodeUrl) {
-        primarySrc = nodeUrl;
-      }
-    } else if (ttsStreamAvailableRef.current) {
+    if (ttsUrduFishAvailableRef.current && !useUnifiedNodeTtsRef.current) {
       primarySrc = fishUrl;
       fallbackUrl = nodeUrl;
     } else if (nodeUrl) {
       primarySrc = nodeUrl;
+      fallbackUrl = !isUrdu && ttsStreamAvailableRef.current ? fishUrl : '';
+    } else if (!isUrdu && ttsStreamAvailableRef.current) {
+      primarySrc = fishUrl;
     }
 
     audioQueueRef.current.push({ src: primarySrc, fallbackUrl, fallbackText: clean, isStatic: false, isUrdu });
