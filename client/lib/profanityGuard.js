@@ -49,23 +49,18 @@ export function isStiffSafetyRefusal(text) {
 export function buildAbuseResponse({ profanityCount = 0, voiceLang = 'en-US', userText = '' } = {}) {
   const nextCount = Math.max(0, Number(profanityCount) || 0) + 1;
   const raw = String(userText || '');
-  const hasUrduScript = voiceLang === 'ur-PK' || URDU_SCRIPT_RE.test(raw);
-  const hasRomanUrdu = !hasUrduScript && ROMAN_URDU_HINT_RE.test(raw);
+  const isUrdu = voiceLang === 'ur-PK' || URDU_SCRIPT_RE.test(raw) || ROMAN_URDU_HINT_RE.test(raw);
   const skip_tts = nextCount >= 2;
 
   let spoken_reply;
   if (nextCount === 1) {
-    if (hasUrduScript) {
-      spoken_reply = 'بھائی، تھوڑا سانس لیں—میں یہاں صرف اچھی کافی پلانے بیٹھا ہوں۔ جب موڈ بہتر ہو تو بتا دیجیے گا۔';
-    } else if (hasRomanUrdu) {
-      spoken_reply = 'Yaar, thora easy ho jao—main sirf achi coffee pilane betha hoon. Jab mood set ho toh order bata dena.';
+    if (isUrdu) {
+      spoken_reply = 'بھائی، تھوڑا آرام سے۔ میں یہاں صرف اچھی کافی پلانے کے لیے ہوں۔ جب موڈ بہتر ہو تو بتا دیجیے گا۔';
     } else {
       spoken_reply = "Easy there—I'm just here to pour good coffee. Whenever you want a drink or a bite, I've got you.";
     }
-  } else if (hasUrduScript) {
+  } else if (isUrdu) {
     spoken_reply = 'میں صرف آرام اور تمیز سے آرڈر لینے کے لیے ہوں۔ جب کچھ منگوانا ہو تو بتا دیجیے گا۔';
-  } else if (hasRomanUrdu) {
-    spoken_reply = 'Main sirf aaram se order lene ke liye hoon. Jab kuch mangwana ho toh aaram se bata dena.';
   } else {
     spoken_reply = "I'm stepping back until we keep it civil. Ping me when you actually want something from the bar.";
   }
@@ -74,6 +69,7 @@ export function buildAbuseResponse({ profanityCount = 0, voiceLang = 'en-US', us
     intent: 'abusive_or_profanity',
     show_barista_pick: false,
     spoken_reply,
+    replyLang: isUrdu ? 'ur' : 'en',
     ui_cards: [],
     pairing: null,
     addToCart: null,

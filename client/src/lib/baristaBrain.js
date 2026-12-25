@@ -4,7 +4,7 @@ import { buildAbuseResponse, containsProfanityOrAbuse } from '../../lib/profanit
 export const GREETING_LINE =
   'Assalamu Alaikum! My name is Hasan, and I can help you pick a great coffee or bite at Brew House. What are you in the mood for today?';
 
-const FOOD_CAT_RE = /ramen|asian|sandwich|burger|wrap|pasta|breakfast|savory|sides|kitchen|food|meal/i;
+const FOOD_CAT_RE = /sandwich|toast|panini|breakfast|savory|kitchen|food|meal/i;
 const BAKERY_CAT_RE = /dessert|bakery|pastry|cake|sweet|cookie|brownie/i;
 const TEA_CAT_RE = /tea|chai|matcha/i;
 const COLD_NON_COFFEE_RE = /cold drinks|shakes|smoothie|lemonade|margarita|mojito|refresh/i;
@@ -40,9 +40,56 @@ const SENSORY_NOTES = [
   { re: /shake|milkshake|oreo|frappe/i, note: 'Thick, frosty, and creamy house treat.' },
 ];
 
-function spokenRupees(price) {
+const URDU_SCRIPT_RE = /[\u0600-\u06FF]/;
+const ROMAN_URDU_RE = /\b(?:tum|aap|yaar|bhai|bhaar|jao|karo|kya|kia|hai|hain|nahi|nai|mujhe|mera|meri|teri|tera|chahiye|batao|dikhao|theek|kuch|mein|aur|thanda|thandi|garam|pilao|khana|bhook|bhookh|thak|gaya|gayi|acha|achha|shukriya|shukria|jazakallah|salam|assalam|walaikum|wsalam|kaise|kese|haal|scene|haan|hanji|bilkul|dafa|bakwas|chalo|abhi|bohat|bahut|lagta|meetha|meethi|kitne|kitna|kitnay|qeemat|sasta|sasti|bulao|mangwana|le\s*aao|allah\s*hafiz|khuda\s*hafiz|nashta|kahan|kidhar)\b/i;
+
+const URDU_MENU_NAMES = [
+  [/iced spanish latte/i, 'آئسڈ اسپینش لاٹے'],
+  [/iced latte/i, 'آئسڈ لاٹے'],
+  [/iced americano/i, 'آئسڈ امریکانو'],
+  [/cold brew/i, 'کولڈ بریو'],
+  [/pistachio latte/i, 'پستہ لاٹے'],
+  [/salted caramel latte/i, 'سالٹڈ کیرامل لاٹے'],
+  [/flat white/i, 'فلیٹ وائٹ'],
+  [/cappuccino/i, 'کیپوچینو'],
+  [/double espresso/i, 'ڈبل ایسپریسو'],
+  [/espresso/i, 'ایسپریسو'],
+  [/americano/i, 'امریکانو'],
+  [/cortado/i, 'کورٹاڈو'],
+  [/vienna coffee/i, 'ویانا کافی'],
+  [/irish coffee/i, 'آئرش کافی'],
+  [/chicken club sandwich/i, 'چکن کلب سینڈوچ'],
+  [/chicken pesto panini/i, 'چکن پیسٹو پینینی'],
+  [/grilled chicken.*cheese sandwich/i, 'گرلڈ چکن اینڈ چیز سینڈوچ'],
+  [/smoked turkey.*swiss sandwich/i, 'اسموکڈ ٹرکی اینڈ سوئس سینڈوچ'],
+  [/avocado.*egg toast/i, 'ایووکاڈو اینڈ ایگ ٹوسٹ'],
+  [/chocolate fudge brownie/i, 'چاکلیٹ فج براؤنی'],
+  [/almond croissant/i, 'آلمنڈ کرواساں'],
+  [/butter croissant/i, 'بٹر کرواساں'],
+  [/new york cheesecake/i, 'نیویارک چیز کیک'],
+  [/karak chai/i, 'کڑک چائے'],
+  [/kashmiri pink tea/i, 'کشمیری گلابی چائے'],
+  [/matcha/i, 'ماچا'],
+  [/latte/i, 'لاٹے'],
+];
+
+function toUrduMenuName(name) {
+  const raw = String(name || '').trim();
+  for (const [re, urdu] of URDU_MENU_NAMES) {
+    if (re.test(raw)) return urdu;
+  }
+  return raw;
+}
+
+function spokenRupees(price, isUrdu = false) {
   const n = Math.round(Number(price) || 0);
-  return `${n} rupees`;
+  return isUrdu ? `${n} روپے` : `${n} rupees`;
+}
+
+function detectLocalReplyUrdu(cleaned, voiceLang = 'en-US') {
+  if (URDU_SCRIPT_RE.test(cleaned)) return true;
+  if (ROMAN_URDU_RE.test(cleaned)) return true;
+  return String(voiceLang || '').trim().toLowerCase().startsWith('ur');
 }
 
 function itemCat(it) {
@@ -99,9 +146,10 @@ const SYNONYM_GROUPS = [
 ];
 
 const KNOWN_OFF_MENU = [
+  { re: /\b(chinese|ramen|dim sum|dumpling|dumplings|sushi|fried rice|chow\s*mein|noodles)\b|چائنیز|رامین|نوڈلز|سوشی/i, name: 'Chinese or Asian dishes', suggestCat: FOOD_CAT_RE },
   { re: /\b(pizza)\b|پیزا/i, name: 'pizza', suggestCat: FOOD_CAT_RE },
   { re: /\b(biryani|pulao|karahi|nihari|haleem|kebab|kabab|tikka boti|naan|roti)\b|بریانی|کڑاہی/i, name: 'desi main dishes', suggestCat: FOOD_CAT_RE },
-  { re: /\b(shawarma)\b|شوارما/i, name: 'shawarma', suggestCat: /wrap|sandwich|burger/i },
+  { re: /\b(shawarma)\b|شوارما/i, name: 'shawarma', suggestCat: /sandwich|toast|panini/i },
 ];
 
 function isIcedItem(it) {
@@ -253,10 +301,14 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
   const cleaned = String(rawPrompt || '').trim();
   const q = cleaned.toLowerCase();
   const inferred = parseNaturalIntent(cleaned, prefs);
+  const isUrdu = detectLocalReplyUrdu(cleaned, voiceLang);
+  const replyLang = isUrdu ? 'ur' : 'en';
+  const menuName = (it) => (isUrdu ? toUrduMenuName(it?.name) : String(it?.name || ''));
 
   const chatOnly = (intent, spoken_reply, action = 'none') => ({
     intent,
     show_barista_pick: false,
+    replyLang,
     spoken_reply,
     ui_cards: [],
     pairing: null,
@@ -282,16 +334,20 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
   if (inferred.isUnclearAudio) {
     return chatOnly(
       'unclear_audio',
-      'Sorry, I did not quite catch that. Could you repeat what you are in the mood for?'
+      isUrdu
+        ? 'معذرت، مجھے ٹھیک سے سنائی نہیں دیا۔ کیا آپ دوبارہ بتا دیں گے کہ آپ کیا لینا چاہیں گے؟'
+        : 'Sorry, I did not quite catch that. Could you repeat what you are in the mood for?'
     );
   }
 
   if (inferred.isPlayfulOrTroll) {
-    const reply = /\b(meow+|woof+|bark+)\b/i.test(q)
-      ? 'Haha, fluent café chatter right there! Whenever you are ready, just tell me what you feel like ordering.'
-      : /\b(eat\s+you|bite\s+you|you\s+look\s+tasty)\b/i.test(q)
-        ? 'Haha, I am much better at pouring coffee than being on the menu! Let me know what drink or treat you feel like today.'
-        : 'Haha, I love the energy! Whenever you are ready, just tell me what kind of flavor you are in the mood for.';
+    const reply = isUrdu
+      ? 'ہا ہا، مزہ آ گیا! جب آپ آرڈر کے لیے تیار ہوں تو بس بتا دیں کہ کافی یا کھانے میں کیا موڈ ہے۔'
+      : /\b(meow+|woof+|bark+)\b/i.test(q)
+        ? 'Haha, fluent café chatter right there! Whenever you are ready, just tell me what you feel like ordering.'
+        : /\b(eat\s+you|bite\s+you|you\s+look\s+tasty)\b/i.test(q)
+          ? 'Haha, I am much better at pouring coffee than being on the menu! Let me know what drink or treat you feel like today.'
+          : 'Haha, I love the energy! Whenever you are ready, just tell me what kind of flavor you are in the mood for.';
     return chatOnly('playful_or_troll', reply);
   }
 
@@ -299,57 +355,134 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
   // 2. LIVE TABLE ACTIONS & SMALL TALK (show_barista_pick: false)
   // =========================================================================
   if (inferred.wantsCallWaiter) {
-    return chatOnly('order', 'Right away! I have called a server straight to your table.', 'call_waiter');
+    return chatOnly(
+      'order',
+      isUrdu
+        ? 'جی بالکل! میں نے آپ کی ٹیبل پر ویٹر کو بلا دیا ہے، وہ ابھی پہنچ رہے ہیں۔'
+        : 'Right away! I have called a server straight to your table.',
+      'call_waiter'
+    );
   }
   if (inferred.wantsRequestBill) {
-    return chatOnly('order', 'Of course! I have requested your table bill and our team is bringing it over.', 'request_bill');
+    return chatOnly(
+      'order',
+      isUrdu
+        ? 'جی ضرور! میں نے آپ کی ٹیبل کا بل منگوا دیا ہے، ابھی لے آتے ہیں۔'
+        : 'Of course! I have requested your table bill and our team is bringing it over.',
+      'request_bill'
+    );
   }
   if (inferred.wantsOpenBasket) {
     return chatOnly(
       'order',
-      basketCount > 0
-        ? `I opened your basket with ${basketCount} item${basketCount > 1 ? 's' : ''} totaling ${spokenRupees(basketTotal)}.`
-        : 'Your basket is empty right now. Tell me what you feel like and I will help you pick!',
+      isUrdu
+        ? (basketCount > 0
+            ? `میں نے آپ کی باسکٹ کھول دی ہے، اس میں ${basketCount} آئٹمز ہیں اور کل بل ${spokenRupees(basketTotal, true)} ہے۔`
+            : 'آپ کی باسکٹ ابھی خالی ہے۔ بتائیں کیا موڈ ہے، میں بہترین انتخاب بتاتا ہوں!')
+        : (basketCount > 0
+            ? `I opened your basket with ${basketCount} item${basketCount > 1 ? 's' : ''} totaling ${spokenRupees(basketTotal)}.`
+            : 'Your basket is empty right now. Tell me what you feel like and I will help you pick!'),
       'open_basket'
     );
   }
   if (inferred.isWifiQuery) {
-    return chatOnly('menu_question', 'I opened our free Wi-Fi card on your screen so you can copy the password in one tap.', 'open_wifi');
+    return chatOnly(
+      'menu_question',
+      isUrdu
+        ? 'میں نے فری وائی فائی کا کارڈ آپ کی اسکرین پر کھول دیا ہے، آپ ایک ٹیپ میں پاسورڈ کاپی کر سکتے ہیں۔'
+        : 'I opened our free Wi-Fi card on your screen so you can copy the password in one tap.',
+      'open_wifi'
+    );
   }
 
   if (inferred.isWaSalam || inferred.isSalam) {
-    return chatOnly('small_talk', 'So glad to have you at Brew House! What kind of coffee or bite are you in the mood for today?');
+    return chatOnly(
+      'small_talk',
+      isUrdu
+        ? 'السلام علیکم! بریو ہاؤس میں خوش آمدید۔ بتائیں آج کافی، چائے یا کھانے میں کیا لینا پسند کریں گے؟'
+        : 'So glad to have you at Brew House! What kind of coffee or bite are you in the mood for today?'
+    );
   }
   if (inferred.isHowAreYou) {
-    return chatOnly('small_talk', 'Alhamdulillah, doing wonderfully! Settle in and let me know what you feel like having today.');
+    return chatOnly(
+      'small_talk',
+      isUrdu
+        ? 'الحمدللہ، بالکل ٹھیک ہوں! آپ آرام سے بیٹھیں اور بتائیں آج کیا پینا یا کھانا پسند کریں گے۔'
+        : 'Alhamdulillah, doing wonderfully! Settle in and let me know what you feel like having today.'
+    );
   }
   if (inferred.isGreeting) {
-    return chatOnly('small_talk', 'Hello and welcome to Brew House! Tell me if you feel like coffee, chai, or something from the kitchen.');
+    return chatOnly(
+      'small_talk',
+      isUrdu
+        ? 'ہیلو، بریو ہاؤس میں خوش آمدید! بتائیں کافی، چائے یا کچن سے کچھ گرم منگوانا پسند کریں گے؟'
+        : 'Hello and welcome to Brew House! Tell me if you feel like coffee, chai, or something from the kitchen.'
+    );
   }
   if (inferred.isWhoAreYou) {
-    return chatOnly('small_talk', 'My name is Hasan, your voice barista at Brew House! Tell me your mood and I will find your perfect cup.');
+    return chatOnly(
+      'small_talk',
+      isUrdu
+        ? 'میرا نام حسن ہے، میں بریو ہاؤس کا وائس بریسٹا ہوں! بس اپنا موڈ بتائیں، میں آپ کے لیے بہترین کافی چن دوں گا۔'
+        : 'My name is Hasan, your voice barista at Brew House! Tell me your mood and I will find your perfect cup.'
+    );
   }
   if (inferred.isThanksOrBye) {
-    return chatOnly('small_talk', 'My pleasure! Relax and tap me anytime you need another cup or your bill.');
+    return chatOnly(
+      'small_talk',
+      isUrdu
+        ? 'آپ کا بہت شکریہ! آرام سے لطف اٹھائیں، جب بھی کچھ اور چاہیے ہو بس مجھے ٹیپ کر دیجیے گا۔'
+        : 'My pleasure! Relax and tap me anytime you need another cup or your bill.'
+    );
   }
   if (inferred.isNegative) {
-    return chatOnly('small_talk', 'No rush at all! Take your time and let me know whenever you are ready.');
+    return chatOnly(
+      'small_talk',
+      isUrdu
+        ? 'کوئی جلدی نہیں! آرام سے مینو دیکھ لیں، جب بھی تیار ہوں مجھے بتا دیجیے گا۔'
+        : 'No rush at all! Take your time and let me know whenever you are ready.'
+    );
   }
   if (inferred.isHoursQuery) {
-    return chatOnly('menu_question', 'Brew House is open every day from 8 AM until 11:30 PM.');
+    return chatOnly(
+      'menu_question',
+      isUrdu
+        ? 'بریو ہاؤس روزانہ صبح آٹھ بجے سے رات ساڑھے گیارہ بجے تک کھلا رہتا ہے۔'
+        : 'Brew House is open every day from 8 AM until 11:30 PM.'
+    );
   }
   if (inferred.isLocationQuery) {
-    return chatOnly('menu_question', 'You are right here with us at Brew House on MM Alam Road, Gulberg Three, Lahore.');
+    return chatOnly(
+      'menu_question',
+      isUrdu
+        ? 'آپ اس وقت ایم ایم عالم روڈ، گلبرگ تھری لاہور میں بریو ہاؤس کیفے پر موجود ہیں۔'
+        : 'You are right here with us at Brew House on MM Alam Road, Gulberg Three, Lahore.'
+    );
   }
   if (inferred.isAllergenQuery && !inferred.wantsCoffee && !inferred.wantsFood && !inferred.wantsBakery) {
-    return chatOnly('menu_question', 'We offer oat and almond milk, plus decaf and less-sugar options. Note our kitchen handles nuts, dairy, wheat, and soy.');
+    return chatOnly(
+      'menu_question',
+      isUrdu
+        ? 'ہمارے پاس اوٹ ملک، بادام کا دودھ، اور کم چینی کے آپشنز موجود ہیں۔ نوٹ کر لیں کہ کچن میں نٹس، ڈیری اور گلوٹن استعمال ہوتے ہیں۔'
+        : 'We offer oat and almond milk, plus decaf and less-sugar options. Note our kitchen handles nuts, dairy, wheat, and soy.'
+    );
   }
   if (inferred.isMenuOverview && !inferred.wantsFood && !inferred.wantsCoffee && !inferred.wantsTea && !inferred.wantsBakery) {
-    return chatOnly('menu_question', `We serve ${available.length} fresh items across specialty coffee, iced drinks, chai, ramen, and bakery. What sounds good right now?`);
+    return chatOnly(
+      'menu_question',
+      isUrdu
+        ? `ہمارے مینو میں ${available.length} تازہ کیفے آئٹمز ہیں، جن میں اسپیشلٹی کافی، ٹھنڈی کافی، چائے، سینڈوچز اور بیکری پیسٹریز شامل ہیں۔ آپ کیا پسند کریں گے؟`
+        : `We serve ${available.length} fresh café items across specialty coffee, iced coffee, chai, artisan sandwiches, and bakery pastries. What sounds good right now?`
+    );
   }
 
   if (available.length === 0) {
-    return chatOnly('menu_question', 'Our baristas are refreshing the live menu right now. Give us just a second!');
+    return chatOnly(
+      'menu_question',
+      isUrdu
+        ? 'ہمارا مینو ابھی لوڈ ہو رہا ہے، بس ایک لمحہ انتظار فرمائیں!'
+        : 'Our baristas are refreshing the live menu right now. Give us just a second!'
+    );
   }
 
   // =========================================================================
@@ -363,7 +496,10 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
     return {
       intent: 'recommendation',
       show_barista_pick: Boolean(lead),
-      spoken_reply: `We do not serve ${offMenuHit.name} here, but our ${lead.name} for ${spokenRupees(lead.price)} is a guest favorite. Want to try it?`,
+      replyLang,
+      spoken_reply: isUrdu
+        ? `معذرت، یہ ہمارے مینو میں نہیں ہے، لیکن ہمارا ${menuName(lead)} ${spokenRupees(lead.price, true)} میں سب کو بہت پسند ہے۔ کیا آپ یہ ٹرائی کرنا چاہیں گے؟`
+        : `We do not serve ${offMenuHit.name} here, but our ${lead.name} for ${spokenRupees(lead.price)} is a guest favorite. Want to try it?`,
       ui_cards: alts.map(toUiCard),
       pairing: null,
       addToCart: null,
@@ -388,7 +524,10 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
     return {
       intent: 'recommendation',
       show_barista_pick: true,
-      spoken_reply: `My top pick today is our ${lead.name} for ${spokenRupees(lead.price)}, smooth and crowd-favorite. Shall I add it?`,
+      replyLang,
+      spoken_reply: isUrdu
+        ? `میری آج کی خاص پسند ${menuName(lead)} ہے، جو ${spokenRupees(lead.price, true)} کی ہے اور سب کو بہت پسند آتی ہے۔ کیا باسکٹ میں شامل کر دوں؟`
+        : `My top pick today is our ${lead.name} for ${spokenRupees(lead.price)}, smooth and crowd-favorite. Shall I add it?`,
       ui_cards: chosen.map(toUiCard),
       pairing: null,
       addToCart: null,
@@ -458,13 +597,18 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
     const picked = exactMatches.slice(safeOff, safeOff + 2).map((x) => x.item);
     const lead = picked[0];
     const second = picked[1];
-    const spoken_reply = inferred.isPriceQuery
-      ? `Our ${lead.name} is ${spokenRupees(lead.price)}${second ? ` and ${second.name} is ${spokenRupees(second.price)}` : ''}. Want me to add one?`
-      : `Great choice! I recommend our ${lead.name} for ${spokenRupees(lead.price)}${second ? `, or try the ${second.name}` : ''}. Shall I add it?`;
+    const spoken_reply = isUrdu
+      ? (inferred.isPriceQuery
+          ? `ہمارا ${menuName(lead)} ${spokenRupees(lead.price, true)} کا ہے${second ? ` اور ${menuName(second)} ${spokenRupees(second.price, true)} کا ہے` : ''}۔ کیا شامل کر دوں؟`
+          : `بہترین انتخاب! میں ${menuName(lead)} تجویز کروں گا جو ${spokenRupees(lead.price, true)} کا ہے${second ? `، یا پھر ${menuName(second)} بھی ٹرائی کر سکتے ہیں` : ''}۔`)
+      : (inferred.isPriceQuery
+          ? `Our ${lead.name} is ${spokenRupees(lead.price)}${second ? ` and ${second.name} is ${spokenRupees(second.price)}` : ''}. Want me to add one?`
+          : `Great choice! I recommend our ${lead.name} for ${spokenRupees(lead.price)}${second ? `, or try the ${second.name}` : ''}. Shall I add it?`);
 
     return {
       intent: inferred.isPriceQuery ? 'menu_question' : 'recommendation',
       show_barista_pick: !inferred.isPriceQuery,
+      replyLang,
       spoken_reply,
       ui_cards: picked.map(toUiCard),
       pairing: null,
@@ -492,7 +636,9 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
   if (!hasAnyPreferenceSignal) {
     return chatOnly(
       'small_talk',
-      'I would love to help! Are you in the mood for something hot, iced, or a fresh bite from the kitchen?'
+      isUrdu
+        ? 'جی ضرور! بتائیں آج کچھ گرم پینا چاہیں گے، ٹھنڈی کافی، یا کچن سے کچھ تازہ کھانا؟'
+        : 'I would love to help! Are you in the mood for something hot, iced, or a fresh bite from the kitchen?'
     );
   }
 
@@ -540,9 +686,14 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
   return {
     intent: 'recommendation',
     show_barista_pick: Boolean(lead),
+    replyLang,
     spoken_reply: lead
-      ? `You will love our ${lead.name} for ${spokenRupees(lead.price)}. Tap Add below whenever you are ready!`
-      : 'Tell me what flavor or drink you feel like and I will pick the best match.',
+      ? (isUrdu
+          ? `آپ کو ہماری ${menuName(lead)} ضرور پسند آئے گی، قیمت ${spokenRupees(lead.price, true)} ہے۔ نیچے ایڈ بٹن پر ٹیپ کر دیں!`
+          : `You will love our ${lead.name} for ${spokenRupees(lead.price)}. Tap Add below whenever you are ready!`)
+      : (isUrdu
+          ? 'بتائیں آپ کو کیسا ذائقہ پسند ہے، میں آپ کے لیے بہترین آئٹم تجویز کر دیتا ہوں۔'
+          : 'Tell me what flavor or drink you feel like and I will pick the best match.'),
     ui_cards: picked.map(toUiCard),
     pairing: null,
     addToCart: null,

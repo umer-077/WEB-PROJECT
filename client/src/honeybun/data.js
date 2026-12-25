@@ -155,35 +155,20 @@ const CATEGORY_META = {
     dietary: ['Signature'],
     allergens: 'Milk, nuts (pistachio latte)',
   },
-  'ramen-and-asian': {
-    subtitle: 'Slow-simmered broths, dim sum baskets, and crispy pan-seared gyoza.',
-    dietary: ['Hot kitchen'],
-    allergens: 'Wheat, egg, soya',
-  },
   'tea-and-chai': {
     subtitle: 'Slow-brewed karak, Kashmiri pink tea, and ceremonial matcha.',
     dietary: ['House brewed'],
     allergens: 'Milk, nuts (Kashmiri chai)',
   },
-  'sandwiches-and-burgers': {
-    subtitle: 'Smashed burgers, pressed sourdough paninis, clubs, and pasta.',
+  'sandwiches-and-toast': {
+    subtitle: 'Toasted sourdough paninis, triple-decker clubs, and café sandwiches.',
     dietary: ['Halal'],
     allergens: 'Wheat, milk, egg',
   },
-  'breakfast-and-sides': {
-    subtitle: 'All-day sourdough toast, buttermilk pancakes, and loaded sides.',
-    dietary: ['Fresh kitchen'],
-    allergens: 'Wheat, milk, egg',
-  },
-  'bakery-and-desserts': {
-    subtitle: 'Warm croissants, fudgy brownies, cheesecake, and brioche rolls.',
+  'bakery-and-pastries': {
+    subtitle: 'Warm croissants, fudgy brownies, and baked New York cheesecake.',
     dietary: ['Vegetarian'],
     allergens: 'Wheat, milk, egg',
-  },
-  'coolers-and-shakes': {
-    subtitle: 'Freshly squeezed citrus coolers and hand-spun gelato shakes.',
-    dietary: ['Chilled'],
-    allergens: 'Milk (shakes)',
   },
 };
 

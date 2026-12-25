@@ -1,10 +1,10 @@
 /**
- * True Zero-Buffer Fish Audio Edge Streaming Route: GET /api/tts/stream?text=...
+ * True Zero-Buffer Fish Audio Edge Streaming Route: GET /api/tts/stream?text=...&lang=...
  * - Runs on Vercel Edge Runtime (`export const config = { runtime: 'edge' }`)
  * - Streams `new Response(fishRes.body, ...)` directly to the browser with ZERO server-side buffering
- * - Uses `chunk_length: 100`, `normalize: true`, and `latency: "low"` (when not on a `-free` tier)
+ * - Prevents English Fish Audio voices from mangling Urdu speech: if Urdu text arrives without an
+ *   explicit `FISH_URDU_VOICE_ID`, signals client to use `/api/tts` (`ur-PK-AsadNeural`) instead.
  * - Handles Fish Audio `429` concurrency limits with 1 automatic 300ms backoff retry
- * - Sanitizes any accidental `$620` -> `620 rupees` and `Rs 620` -> `620 rupees` before TTS
  */
 
 export const config = {
@@ -12,6 +12,7 @@ export const config = {
 };
 
 const DEFAULT_FISH_VOICE_ID = '802e3bc2b27e49c2995d23ef70e6ac89';
+const URDU_CHAR_RE = /[\u0600-\u06FF]/g;
 
 // Remember the fastest working model tier on warm Edge isolates so we never waste latency retrying a 402 tier
 let cachedWorkingFishModel = null;
@@ -20,20 +21,50 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function sanitizeForFishAudioEdge(raw) {
-  return String(raw || '')
+function isUrduSpeechEdge(rawText, langParam = '') {
+  const lang = String(langParam || '').trim().toLowerCase();
+  if (lang.startsWith('ur')) return true;
+  const strippedGreeting = String(rawText || '')
+    .replace(/(?:السلام\s*عل[یي]کم|وعل[یي]کم\s*السلام|الحمد\s*لل[ہه])/g, '')
+    .trim();
+  const urduMatches = strippedGreeting.match(URDU_CHAR_RE) || [];
+  return urduMatches.length >= 4;
+}
+
+export function sanitizeForFishAudioEdge(raw, isUrdu = false) {
+  const base = String(raw || '')
     .replace(/[\u0900-\u097F]+/g, '')
-    .replace(/\$\s*([\d,]+(?:\.\d{1,2})?)/g, (_, num) => `${String(num).replace(/,/g, '')} rupees`)
-    .replace(/(?:Rs\.?|PKR)\s*([\d,]+)/gi, (_, num) => `${String(num).replace(/,/g, '')} rupees`)
-    .replace(/\b(?:US\s+)?dollars?\b/gi, 'rupees')
-    .replace(/&/g, ' and ')
     .replace(/\*\*(.*?)\*\*/g, '$1')
     .replace(/\*(.*?)\*/g, '$1')
     .replace(/__(.*?)__/g, '$1')
     .replace(/[`#_~<>[\](){}"']/g, ' ')
+    .replace(/[✓★☕🔥🧾📌📱]/g, '');
+
+  if (isUrdu) {
+    return base
+      .replace(/ك/g, 'ک')
+      .replace(/ي/g, 'ی')
+      .replace(/ة/g, 'ہ')
+      .replace(/\$\s*([\d,]+(?:\.\d{1,2})?)/g, (_, num) => `${String(num).replace(/,/g, '')} روپے`)
+      .replace(/(?:Rs\.?|PKR)\s*([\d,]+)/gi, (_, num) => `${String(num).replace(/,/g, '')} روپے`)
+      .replace(/([\d,]+)\s*rupees?\b/gi, (_, num) => `${String(num).replace(/,/g, '')} روپے`)
+      .replace(/\b(?:US\s+)?dollars?\b/gi, 'روپے')
+      .replace(/&/g, ' اور ')
+      .replace(/[—–·•]/g, '، ')
+      .replace(/\s+-\s+/g, '، ')
+      .replace(/،\s*،+/g, '، ')
+      .replace(/\s+،/g, '،')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  return base
+    .replace(/\$\s*([\d,]+(?:\.\d{1,2})?)/g, (_, num) => `${String(num).replace(/,/g, '')} rupees`)
+    .replace(/(?:Rs\.?|PKR)\s*([\d,]+)/gi, (_, num) => `${String(num).replace(/,/g, '')} rupees`)
+    .replace(/\b(?:US\s+)?dollars?\b/gi, 'rupees')
+    .replace(/&/g, ' and ')
     .replace(/[—–·•]/g, ', ')
     .replace(/\s+-\s+/g, ', ')
-    .replace(/[✓★☕🔥🧾📌📱]/g, '')
     .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
     .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
     .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'السلام عليكم')
@@ -85,7 +116,7 @@ export default async function handler(req) {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Expose-Headers': 'X-Voice-Engine',
+    'Access-Control-Expose-Headers': 'X-Voice-Engine, X-Voice-Lang',
   };
 
   if (req.method === 'OPTIONS') {
@@ -95,6 +126,7 @@ export default async function handler(req) {
   const url = new URL(req.url);
   const apiKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY;
   const voiceId = process.env.FISH_AUDIO_VOICE_ID || process.env.FISH_VOICE_ID || DEFAULT_FISH_VOICE_ID;
+  const urduVoiceId = process.env.FISH_URDU_VOICE_ID || process.env.FISH_AUDIO_URDU_VOICE_ID || '';
   const envModel = process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro';
 
   if (url.searchParams.get('warm') === '1' || url.searchParams.get('warm') === 'true') {
@@ -105,8 +137,9 @@ export default async function handler(req) {
         runtime: 'edge',
         streaming: true,
         hasFishKey: Boolean(apiKey),
+        hasUrduFishVoice: Boolean(apiKey && urduVoiceId),
         voiceId,
-        engine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}` : 'browser-fallback',
+        engine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}` : 'edge-neural-fallback',
       }),
       {
         status: 200,
@@ -120,6 +153,7 @@ export default async function handler(req) {
   }
 
   const rawText = String(url.searchParams.get('text') || '').trim().slice(0, 420);
+  const langParam = String(url.searchParams.get('lang') || '').trim();
   if (!rawText) {
     return new Response(JSON.stringify({ error: 'Missing text parameter' }), {
       status: 400,
@@ -127,7 +161,18 @@ export default async function handler(req) {
     });
   }
 
-  const prepared = sanitizeForFishAudioEdge(rawText);
+  const isUrdu = isUrduSpeechEdge(rawText, langParam);
+  if (isUrdu && !urduVoiceId) {
+    return new Response(
+      JSON.stringify({ error: 'Use /api/tts for native Pakistani Urdu voice', useNodeTts: true, lang: 'ur-PK' }),
+      {
+        status: 422,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      }
+    );
+  }
+
+  const prepared = sanitizeForFishAudioEdge(rawText, isUrdu);
   if (!prepared) {
     return new Response(JSON.stringify({ error: 'Empty text' }), {
       status: 400,
@@ -142,16 +187,16 @@ export default async function handler(req) {
     });
   }
 
+  const activeVoiceId = isUrdu ? urduVoiceId : voiceId;
   const modelsToTry = Array.from(
     new Set([cachedWorkingFishModel, envModel, 's3-pro', 's2.1-pro-free', 's3-pro-free'].filter(Boolean))
   );
 
   for (const model of modelsToTry) {
     try {
-      const fishRes = await fetchFishStreamWithRetry(prepared, apiKey, voiceId, model, req.signal);
+      const fishRes = await fetchFishStreamWithRetry(prepared, apiKey, activeVoiceId, model, req.signal);
       if (fishRes.ok && fishRes.body) {
         cachedWorkingFishModel = model;
-        // Cache identical short barista phrases at Vercel Edge CDN (<100ms repeat playback, $0 Fish Audio cost!)
         const cacheHeader = prepared.length <= 180
           ? 'public, s-maxage=86400, stale-while-revalidate=604800'
           : 'no-store';
@@ -162,11 +207,11 @@ export default async function handler(req) {
             'Content-Type': 'audio/mpeg',
             'Cache-Control': cacheHeader,
             'X-Accel-Buffering': 'no',
-            'X-Voice-Engine': `fish-audio-${model}`,
+            'X-Voice-Engine': `fish-audio-${model}${isUrdu ? '-ur' : ''}`,
+            'X-Voice-Lang': isUrdu ? 'ur-PK' : 'en-US',
           },
         });
       }
-      // If rate-limited even after retry, stop hammering Fish Audio so client falls back immediately
       if (fishRes.status === 429) {
         return new Response(JSON.stringify({ error: 'Fish Audio rate limited', rateLimited: true }), {
           status: 429,
