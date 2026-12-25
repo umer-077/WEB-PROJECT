@@ -588,7 +588,7 @@ export function BaristaVoiceAgent({
             ttsUrduFishAvailableRef.current = false;
           } else if (info?.ok) {
             ttsStreamAvailableRef.current = true;
-            ttsUrduFishAvailableRef.current = Boolean(info.hasUrduFishVoice);
+            ttsUrduFishAvailableRef.current = Boolean(info.hasUrduFishVoice ?? info.hasFishKey);
           }
         })
         .catch(() => { ttsStreamAvailableRef.current = false; });
@@ -894,9 +894,9 @@ export function BaristaVoiceAgent({
     }
   }, [flushPendingReveal, getSharedAudioElement, setVoiceLevel, startAudioLipSync, stopLipSync]);
 
-  // Enqueues a bilingual sentence:
-  // - Urdu -> native Pakistani neural voice (`/api/tts?lang=ur-PK` -> ur-PK-AsadNeural) unless FISH_URDU_VOICE_ID is set
-  // - English -> Fish Audio streaming (`/api/tts/stream?lang=en-US`) with automatic failover to `/api/tts?lang=en-US` (en-US-GuyNeural)
+  // Enqueues a sentence using ONE consistent Hasan character voice across BOTH English & Urdu:
+  // - Primary: Fish Audio streaming (`/api/tts/stream`) for both Urdu & English (identical voice & accent)
+  // - Automatic failover: `/api/tts` (Node Edge neural) only if Fish Audio is unavailable/errors
   const enqueueSpeechChunk = useCallback((sentence, sessionId, afterAction = 'idle', langHint = '') => {
     const isUrdu = isUrduSpeechText(sentence, langHint);
     const clean = sanitizeForSpeech(sentence, isUrdu);
@@ -912,14 +912,7 @@ export function BaristaVoiceAgent({
     let primarySrc = '';
     let fallbackUrl = '';
 
-    if (isUrdu) {
-      if (ttsUrduFishAvailableRef.current) {
-        primarySrc = fishUrl;
-        fallbackUrl = nodeUrl;
-      } else if (nodeUrl) {
-        primarySrc = nodeUrl;
-      }
-    } else if (ttsStreamAvailableRef.current) {
+    if (ttsStreamAvailableRef.current && (!isUrdu || ttsUrduFishAvailableRef.current)) {
       primarySrc = fishUrl;
       fallbackUrl = nodeUrl;
     } else if (nodeUrl) {

@@ -2,18 +2,15 @@ import { Readable } from 'node:stream';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
 /**
- * High-Definition Bilingual Male Voice Endpoint for Hasan (Brew House AI Barista)
+ * High-Definition Unified Bilingual Male Voice Endpoint for Hasan (Brew House AI Barista)
  *
- * Urdu Mode (natural Pakistani accent — zero broken words):
- *  1. Optional Fish Audio Urdu voice (only when FISH_URDU_VOICE_ID is explicitly configured)
- *  2. Primary: Microsoft Edge Neural `ur-PK-AsadNeural` (native Pakistani male Urdu voice)
- *  3. Secondary failover: Microsoft Edge Neural `ur-IN-SalmanNeural`
- *  4. Last-resort failover: Google Urdu TTS (`tl=ur`)
- *
- * English Mode (natural male English accent):
- *  1. Primary: Fish Audio Neural TTS (`s3-pro` / `FISH_MODEL`) with `FISH_AUDIO_VOICE_ID`
- *  2. Secondary failover: Microsoft Edge Neural `en-US-GuyNeural` -> `en-GB-RyanNeural`
- *  3. Last-resort failover: Google English TTS (`tl=en`)
+ * Keeps ONE consistent character voice & accent across BOTH Urdu and English:
+ *  1. Primary (both Urdu & English): Fish Audio Neural TTS (`s3-pro` / `FISH_MODEL`) using
+ *     `FISH_AUDIO_VOICE_ID` (with optional `FISH_URDU_VOICE_ID` override only if explicitly set)
+ *     and script-aware normalization for accurate Urdu & English pronunciation.
+ *  2. Secondary failover (when Fish Audio is unconfigured/unavailable):
+ *     - Urdu: Microsoft Edge Neural `ur-PK-AsadNeural` -> `ur-IN-SalmanNeural` -> Google Urdu (`tl=ur`)
+ *     - English: Microsoft Edge Neural `en-US-AndrewMultilingualNeural` -> `en-US-GuyNeural` -> Google English (`tl=en`)
  */
 
 const DEFAULT_FISH_VOICE_ID = '802e3bc2b27e49c2995d23ef70e6ac89';
@@ -254,11 +251,12 @@ export default async function handler(req, res) {
       ok: true,
       warm: true,
       hasFishKey: Boolean(fishKey),
-      hasUrduFishVoice: Boolean(fishKey && fishUrduVoiceId),
+      hasUrduFishVoice: Boolean(fishKey),
+      unifiedVoice: true,
       voiceId: fishEnVoiceId,
       edgeVoices: {
         ur: 'ur-PK-AsadNeural',
-        en: 'en-US-GuyNeural',
+        en: 'en-US-AndrewMultilingualNeural',
       },
       engine: fishKey ? `fish-audio-${preferredModel}` : 'edge-neural-bilingual',
     });
@@ -279,11 +277,12 @@ export default async function handler(req, res) {
   }
 
   // =========================================================================
-  // URDU MODE: Native Pakistani Urdu neural voice (never English Fish voice!)
+  // URDU MODE: Same Fish Audio character voice primary (optional override via FISH_URDU_VOICE_ID),
+  // falling back to Edge ur-PK-AsadNeural only if Fish Audio is unavailable.
   // =========================================================================
   if (isUrdu) {
-    if (fishKey && fishUrduVoiceId) {
-      const fishStream = await openFishAudioStream(prepared, fishKey, fishUrduVoiceId);
+    if (fishKey) {
+      const fishStream = await openFishAudioStream(prepared, fishKey, fishUrduVoiceId || fishEnVoiceId);
       if (fishStream) {
         res.statusCode = 200;
         res.setHeader('Content-Type', 'audio/mpeg');
@@ -379,12 +378,12 @@ export default async function handler(req, res) {
     .replace(/السلام عليكم|السلام علیکم/g, 'Assalamu Alaikum')
     .replace(/الحمد لله|الحمدللہ/g, 'Alhamdulillah');
 
-  audioBuf = await synthesizeEdgeReliable('en-US-GuyNeural', edgeEnglish);
-  engineUsed = 'ms-male-en-US-GuyNeural';
+  audioBuf = await synthesizeEdgeReliable('en-US-AndrewMultilingualNeural', edgeEnglish);
+  engineUsed = 'ms-male-en-US-AndrewMultilingualNeural';
 
   if (!audioBuf) {
-    audioBuf = await synthesizeEdgeReliable('en-GB-RyanNeural', edgeEnglish);
-    engineUsed = 'ms-male-en-GB-RyanNeural';
+    audioBuf = await synthesizeEdgeReliable('en-US-GuyNeural', edgeEnglish);
+    engineUsed = 'ms-male-en-US-GuyNeural';
   }
 
   if (!audioBuf) {
