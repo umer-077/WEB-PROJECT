@@ -58,6 +58,15 @@ function rememberedTableKey(tableNumber) {
   return '';
 }
 
+function persistRememberedTable(tableNumber, key = '') {
+  if (!tableNumber) return;
+  try {
+    sessionStorage.setItem('brew-house-table', String(tableNumber));
+    if (key) sessionStorage.setItem('brew-house-table-key', key);
+    else sessionStorage.removeItem('brew-house-table-key');
+  } catch { /* ignore */ }
+}
+
 function rememberedViaQr() {
   try { return sessionStorage.getItem('brew-house-via') === 'qr'; } catch { return false; }
 }
@@ -744,7 +753,7 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
         )}
         <form className="checkout-form" onSubmit={submitOrder}>
           <div className="totals"><div><span>Subtotal</span><b>{money(subtotal)}</b></div><div><span>GST ({activeTaxRate}% {paymentMethod === 'counter' ? 'Cash' : 'Card/Digital'})</span><b>{money(tax)}</b></div><div className="grand-total"><span>Total</span><b>{money(total)}</b></div></div>
-          <div className="form-grid"><Field label="Your name" autoComplete="name" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /><Field label="Phone (for stamps & receipt)" type="tel" autoComplete="tel" required pattern="[0-9+\- ]{7,20}" title="Enter a valid phone number" value={phone} onChange={(event) => setPhone(event.target.value)} /></div>
+          <div className="form-grid"><Field label="Your name" autoComplete="name" required maxLength={80} value={name} onChange={(event) => { setName(event.target.value); if (error) setError(''); }} /><Field label="Phone (for stamps & receipt)" type="tel" autoComplete="tel" required pattern="[0-9+\- ]{7,20}" title="Enter a valid phone number" value={phone} onChange={(event) => { setPhone(event.target.value); if (error) setError(''); }} /></div>
           <label className="check-row" style={{ marginBottom: 8 }}><input id="basket-remember-me" name="rememberGuest" type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} /> Remember my details for 2-tap checkout next time</label>
           <TextAreaField label="Order note" placeholder="Anything else we should know?" maxLength={300} value={orderNote} onChange={(event) => setOrderNote(event.target.value)} />
           <fieldset className="payment-options">
@@ -844,12 +853,9 @@ function MenuPage() {
     setSelectedTable(cleanNum);
     setTablePickerOpen(false);
     setPickerHint('');
-    try {
-      sessionStorage.setItem('brew-house-table', cleanNum);
-      if (rememberedTableKey(cleanNum) === '') {
-        sessionStorage.removeItem('brew-house-table-key');
-      }
-    } catch { /* ignore */ }
+    // Check key ownership BEFORE overwriting brew-house-table so stale keys from another table are cleared
+    const matchedKey = rememberedTableKey(cleanNum);
+    persistRememberedTable(cleanNum, matchedKey);
     if (isDirectTableRoute) {
       navigate(`/table?table=${encodeURIComponent(cleanNum)}`, { replace: true });
     } else {
@@ -927,19 +933,13 @@ function MenuPage() {
           return;
         }
         if (Array.isArray(data?.items) && data.items.length > 0) {
-          try {
-            if (tableNumber) sessionStorage.setItem('brew-house-table', tableNumber);
-            if (activeKey) sessionStorage.setItem('brew-house-table-key', activeKey);
-          } catch { /* ignore */ }
+          persistRememberedTable(tableNumber, activeKey);
           setMenu({ categories: data.categories || [], items: data.items, table: data.table || null, tableValid: data.tableValid, tableReason: null, etaMinutes: data.etaMinutes || 5, activeQueueCount: data.activeQueueCount || 0 });
           setLoadError('');
         } else {
           const fallback = buildFallbackMenu(effectiveMenuTable, activeKey, { allowUnified });
           if (fallback.tableValid && tableNumber) {
-            try {
-              sessionStorage.setItem('brew-house-table', tableNumber);
-              if (activeKey) sessionStorage.setItem('brew-house-table-key', activeKey);
-            } catch { /* ignore */ }
+            persistRememberedTable(tableNumber, activeKey);
           }
           setMenu(fallback);
           setLoadError('');
@@ -948,10 +948,7 @@ function MenuPage() {
       .catch(() => {
         const fallback = buildFallbackMenu(effectiveMenuTable, activeKey, { allowUnified });
         if (fallback.tableValid && tableNumber) {
-          try {
-            sessionStorage.setItem('brew-house-table', tableNumber);
-            if (activeKey) sessionStorage.setItem('brew-house-table-key', activeKey);
-          } catch { /* ignore */ }
+          persistRememberedTable(tableNumber, activeKey);
         }
         setMenu(fallback);
         setLoadError('');
@@ -2613,7 +2610,7 @@ function ReservationPage({ embedded = false }) {
                           autoComplete="name"
                           placeholder="Ali Raza"
                           value={name}
-                          onChange={(e) => setName(e.target.value)}
+                          onChange={(e) => { setName(e.target.value); if (error) setError(''); }}
                           className="hb-bistro-input"
                         />
                       </label>
@@ -2631,7 +2628,7 @@ function ReservationPage({ embedded = false }) {
                           title="Enter a valid phone number"
                           placeholder="+92 300 1234567"
                           value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
+                          onChange={(e) => { setPhone(e.target.value); if (error) setError(''); }}
                           className="hb-bistro-input is-mono"
                         />
                       </label>
