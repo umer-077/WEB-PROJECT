@@ -205,6 +205,27 @@ export function getActiveNfcMenuHref(query = '') {
   return `${baseHref}${baseHref.includes('?') ? '&' : '?'}q=${encodeURIComponent(query)}`;
 }
 
+const COFFEE_TASTING_PROFILES = {
+  espresso: { notes: 'Dark cocoa · Thick crema', strength: 5 },
+  'double espresso': { notes: 'Bold roast · Bittersweet', strength: 5 },
+  americano: { notes: 'Clean · Toasted almond', strength: 4 },
+  lungo: { notes: 'Smooth · Roasted walnut', strength: 4 },
+  cortado: { notes: 'Balanced · Warm caramel', strength: 4 },
+  'flat white': { notes: 'Velvety microfoam · Cocoa', strength: 4 },
+  cappuccino: { notes: 'Airy foam · Nutty finish', strength: 3 },
+  latte: { notes: 'Silky milk · Soft sweet', strength: 3 },
+  'house latte': { notes: 'Silky milk · Soft sweet', strength: 3 },
+  macchiato: { notes: 'Espresso kiss · Rich', strength: 4 },
+  'iced latte': { notes: 'Chilled · Crisp & creamy', strength: 3 },
+  'iced americano': { notes: 'Bright · Refreshing roast', strength: 4 },
+  'cold brew': { notes: '18-hr steep · Chocolatey', strength: 5 },
+  'spanish latte': { notes: 'Condensed milk · Sweet', strength: 3 },
+  'pistachio latte': { notes: 'Roasted pistachio · Silky', strength: 3 },
+  'salted caramel latte': { notes: 'Sea salt · Golden toffee', strength: 3 },
+  'irish coffee': { notes: 'Velvet cream · Warm spice', strength: 4 },
+  'vienna coffee': { notes: 'Bold shot · Vanilla cream', strength: 4 },
+};
+
 export const MENU_CATEGORIES = CANONICAL_CATALOG.map((cat) => {
   const meta = CATEGORY_META[cat.slug] || {
     subtitle: 'Prepared fresh to order at Brew House Gulberg.',
@@ -217,6 +238,7 @@ export const MENU_CATEGORIES = CANONICAL_CATALOG.map((cat) => {
     subtitle: meta.subtitle,
     items: cat.items.map((item) => {
       const isBlackCoffee = /espresso|americano|cold brew/i.test(item.name);
+      const tasting = COFFEE_TASTING_PROFILES[item.name.toLowerCase()] || null;
       return {
         name: item.name,
         price: formatCatalogPrice(item.price),
@@ -224,6 +246,7 @@ export const MENU_CATEGORIES = CANONICAL_CATALOG.map((cat) => {
         dietary: isBlackCoffee ? ['Vegan'] : meta.dietary,
         allergens: isBlackCoffee ? 'None' : meta.allergens,
         image: item.imageUrl,
+        tasting,
       };
     }),
   };

@@ -11418,3 +11418,235 @@ html {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   SIGNATURE HOSPITALITY CRAFT — TASTING NOTES, TIME-OF-DAY PICKS & TRACKER
+   ========================================================================== */
+
+/* Specialty Coffee Tasting Strip & 5-Dot Roast Strength on /menu */
+.hb-tasting-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px 10px;
+  margin-top: 2px;
+  border-radius: 10px;
+  background: #F5ECD8;
+  border: 1px solid rgba(59, 33, 23, 0.16);
+}
+
+.hb-tasting-notes {
+  font-size: 12px;
+  font-weight: 600;
+  color: #56362A;
+}
+
+.hb-roast-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hb-roast-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(59, 33, 23, 0.18);
+}
+
+.hb-roast-dot.is-filled {
+  background: var(--hb-cherry);
+}
+
+/* Time-of-Day "Barista Picks Right Now" Strip on NFC Menu */
+.hb-tod-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 20px;
+  background: #F5ECD8;
+  border: 1.5px solid rgba(59, 33, 23, 0.24);
+  box-shadow: 0 4px 0 rgba(59, 33, 23, 0.12);
+}
+
+.hb-tod-picks-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hb-tod-picks-title {
+  margin: 0;
+  font-family: var(--hb-font-display);
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1.15;
+  color: var(--hb-chocolate);
+}
+
+.hb-tod-picks-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--hb-muted);
+}
+
+.hb-tod-badge {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--hb-pistachio);
+  color: var(--hb-chocolate);
+  border: 1.5px solid var(--hb-chocolate);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.hb-tod-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.hb-tod-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #FFFDF9;
+  border: 1.5px solid rgba(59, 33, 23, 0.2);
+  box-shadow: 0 2px 0 rgba(59, 33, 23, 0.1);
+}
+
+.hb-tod-thumb {
+  appearance: none;
+  padding: 0;
+  width: 50px;
+  height: 50px;
+  border-radius: 10px;
+  border: 1px solid rgba(59, 33, 23, 0.2);
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--hb-oatmeal);
+  cursor: pointer;
+}
+
+.hb-tod-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hb-tod-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hb-tod-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--hb-chocolate);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hb-tod-price {
+  font-family: 'Spline Sans Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--hb-cherry);
+  font-variant-numeric: tabular-nums;
+}
+
+.hb-tod-add {
+  flex-shrink: 0;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1.5px solid var(--hb-chocolate);
+  background: var(--hb-vanilla);
+  color: var(--hb-chocolate);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--hb-chocolate);
+  transition: background-color 0.14s ease, transform 0.12s ease;
+}
+
+.hb-tod-add:hover {
+  background: var(--hb-pistachio);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 780px) {
+  .hb-tod-grid {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 10px;
+    padding-bottom: 2px;
+  }
+
+  .hb-tod-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hb-tod-card {
+    flex: 0 0 232px;
+  }
+}
+
+/* Live Order Progress Bar & Sync Pill on /order/:orderId */
+.hb-status-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  margin: 4px auto 14px;
+  border-radius: 999px;
+  background: #F5ECD8;
+  border: 1.5px solid rgba(59, 33, 23, 0.25);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--hb-chocolate);
+}
+
+.hb-status-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4E8B3D;
+  box-shadow: 0 0 0 3px rgba(78, 139, 61, 0.22);
+}
+
+.hb-status-live-dot.is-cancelled {
+  background: var(--hb-cherry);
+  box-shadow: none;
+}
+
+.hb-status-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--hb-oatmeal);
+  border: 1.5px solid var(--hb-chocolate);
+  overflow: hidden;
+  margin: 0 0 18px;
+}
+
+.hb-status-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--hb-cherry) 0%, #D98A2B 55%, var(--hb-pistachio) 100%);
+}

@@ -1476,6 +1476,66 @@ function MenuPage() {
             </div>
           )}
 
+          {/* 4b. Time-of-Day Barista Picks Strip (auto-adapts to Morning / Afternoon / Evening) */}
+          {!query.trim() && (() => {
+            const hour = new Date().getHours();
+            const slot = hour < 12
+              ? { title: 'Morning Rituals', sub: 'Fresh pulls & warm bakes for the morning rush', names: ['Flat White', 'Espresso', 'Butter Croissant'] }
+              : hour < 17
+                ? { title: 'Afternoon Cool-Down', sub: 'Chilled espresso favourites for warm Lahore afternoons', names: ['Iced Latte', 'Pistachio Latte', 'Salted Caramel Latte'] }
+                : { title: 'Evening Favourites', sub: 'Rich pours & warm kitchen bowls after sunset', names: ['Vienna Coffee', 'Irish Coffee', 'Spicy Miso Ramen'] };
+            const picked = slot.names
+              .map((n) => (menu.items || []).find((it) => it.name.toLowerCase() === n.toLowerCase()))
+              .filter((it) => it && it.available !== false && it.isAvailable !== false && it.inStock !== false);
+            if (!picked.length) return null;
+            return (
+              <section className="hb-tod-picks" aria-label={slot.title}>
+                <div className="hb-tod-picks-head">
+                  <div>
+                    <h2 className="hb-tod-picks-title">{slot.title}</h2>
+                    <p className="hb-tod-picks-sub">{slot.sub}</p>
+                  </div>
+                  <span className="hb-tod-badge">Popular now</span>
+                </div>
+                <div className="hb-tod-grid">
+                  {picked.map((pick) => {
+                    const pId = idOf(pick) || pick.name;
+                    const pCat = resolveCategory(pick, menu.categories);
+                    return (
+                      <article key={pId} className="hb-tod-card">
+                        <button
+                          type="button"
+                          className="hb-tod-thumb"
+                          aria-label={`Customise ${pick.name}`}
+                          onClick={() => setSelectedItem(pick)}
+                        >
+                          <MenuCardImage item={pick} catLabel={pCat} />
+                        </button>
+                        <div className="hb-tod-body">
+                          <strong className="hb-tod-name">{pick.name}</strong>
+                          <span className="hb-tod-price">{money(pick.price)}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="hb-tod-add"
+                          aria-label={`Add ${pick.name} to basket`}
+                          onClick={() => {
+                            const stdOpts = { size: '', milk: '', extraShot: false, syrup: '', addOn: '', itemNote: '' };
+                            add({ lineKey: buildCartLineKey(pId, stdOpts), id: pId, name: pick.name, quantity: 1, unitPrice: Number(pick.price || 0), options: stdOpts });
+                            triggerCartBounce();
+                            setMessage(`Added ${pick.name} to your basket.`);
+                          }}
+                        >
+                          + Add
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })()}
+
           {/* 5. Minimalist Search & Category Filter */}
           <section id="nfc-menu-start" aria-label="Menu Filters" className="hb-qr-filters">
             <div className="hb-qr-menu-head">
@@ -1856,6 +1916,22 @@ function StatusPage() {
                 <span className="status-illustration" aria-hidden="true">
                   {cancelled ? <CoffeeBeanDoodle style={{ width: 52, height: 52 }} /> : normalizedState === 'Ready' || normalizedState === 'Served' ? <SparkleDoodle style={{ width: 54, height: 54 }} /> : <CoffeeCupDoodle style={{ width: 56, height: 56 }} />}
                 </span>
+                <div className="hb-status-live-pill">
+                  <span className={`hb-status-live-dot ${cancelled ? 'is-cancelled' : ''}`} aria-hidden="true" />
+                  <span>{cancelled ? 'Order cancelled' : 'Live sync active · Updates automatically'}</span>
+                </div>
+                {!cancelled && (
+                  <div className="hb-status-progress-track" aria-hidden="true">
+                    <motion.div
+                      className="hb-status-progress-fill"
+                      initial={false}
+                      animate={{
+                        width: `${Math.round((currentStageIndex / Math.max(1, CUSTOMER_STATUSES.length - 1)) * 100)}%`,
+                      }}
+                      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                    />
+                  </div>
+                )}
                 <div className={`status-steps ${cancelled ? 'is-cancelled' : ''}`}>
                   {CUSTOMER_STATUSES.map((status, index) => {
                     const isDone = !cancelled && index < currentStageIndex;

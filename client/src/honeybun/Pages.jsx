@@ -146,6 +146,16 @@ export function HoneybunMenuPage() {
                             <span className="hb-price-pill-cherry">{item.price}</span>
                           </div>
                           <p>{item.description}</p>
+                          {item.tasting && (
+                            <div className="hb-tasting-strip" aria-label={`Tasting notes: ${item.tasting.notes}, roast intensity ${item.tasting.strength} of 5`}>
+                              <span className="hb-tasting-notes">{item.tasting.notes}</span>
+                              <span className="hb-roast-dots" aria-hidden="true">
+                                {[1, 2, 3, 4, 5].map((lvl) => (
+                                  <span key={lvl} className={`hb-roast-dot ${lvl <= item.tasting.strength ? 'is-filled' : ''}`} />
+                                ))}
+                              </span>
+                            </div>
+                          )}
                           <div className="hb-menu-card-meta">
                             {item.dietary?.map((tag) => (
                               <span className="hb-pill-sage-clean" key={tag}>{tag}</span>
