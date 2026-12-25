@@ -384,7 +384,10 @@ export function HoneybunLayout({
                 <path d="M6.5 27.2H22.5" stroke="#E0A443" strokeWidth="2.2" strokeLinecap="round" />
               </svg>
             </span>
-            <span className="hb-nfc-return-label">{nfcReturn.fromNfc ? 'Back to Table Menu' : 'Preview Menu'}</span>
+            <span className="hb-nfc-return-label">
+              <span className="hb-nfc-label-full">{nfcReturn.fromNfc ? 'Back to Table Menu' : 'Preview Menu'}</span>
+              <span className="hb-nfc-label-short">{nfcReturn.fromNfc ? 'Table Menu' : 'Menu'}</span>
+            </span>
             {nfcReturn.basketCount > 0 && (
               <span className="hb-nfc-return-badge" aria-label={`${nfcReturn.basketCount} items in basket`}>
                 {nfcReturn.basketCount}
