@@ -672,18 +672,37 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
   async function submitOrder(event) {
     event.preventDefault();
     if (submitting) return;
+    if (lines.length === 0) {
+      setError('Your basket is empty. Add an item before placing your order.');
+      return;
+    }
+    const cleanTable = Number(tableNumber);
+    if (!Number.isInteger(cleanTable) || cleanTable < 1 || cleanTable > 12) {
+      setError('Please select a valid table number (1–12) before placing your order.');
+      return;
+    }
+    const cleanName = name.trim();
+    const cleanPhone = phone.trim();
+    if (!cleanName) {
+      setError('Please enter your name.');
+      return;
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 7) {
+      setError('Please enter a valid phone number (at least 7 digits).');
+      return;
+    }
     setError('');
     setSubmitting(true);
     const attemptKey = idempotencyKeyRef.current;
-    const verifiedKey = nfcKey || rememberedTableKey(tableNumber);
-    if (rememberMe) saveGuestProfile(name, phone);
+    const verifiedKey = nfcKey || rememberedTableKey(cleanTable);
+    if (rememberMe) saveGuestProfile(cleanName, cleanPhone);
     try {
       // Customer table & NFC key validated server-side; idempotencyKey prevents double-tap duplicate orders/KOTs
       const result = await api('/api/orders', { method: 'POST', body: {
-        tableNumber: Number(tableNumber) || null,
+        tableNumber: cleanTable,
         nfcKey: verifiedKey,
         idempotencyKey: attemptKey,
-        customerName: name.trim(), phone: phone.trim(), paymentMethod,
+        customerName: cleanName, phone: cleanPhone, paymentMethod,
         orderNote: orderNote.trim(),
         items: lines.map((line) => ({ id: line.id, quantity: line.quantity, size: line.options.size, milk: line.options.milk, extraShot: line.options.extraShot, syrup: line.options.syrup, addOn: line.options.addOn, itemNote: line.options.itemNote })),
       } });
@@ -695,9 +714,9 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
         nfcKey: verifiedKey,
         orderNumber: result.orderNumber || `BH-${Math.floor(1000 + Math.random() * 9000)}`,
         accessToken: result.accessToken || '',
-        tableNumber: Number(tableNumber),
-        customerName: name.trim(),
-        phone: phone.trim(),
+        tableNumber: cleanTable,
+        customerName: cleanName,
+        phone: cleanPhone,
         paymentMethod,
         orderNote: orderNote.trim(),
         status: 'PENDING',
@@ -710,7 +729,7 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
       idempotencyKeyRef.current = generateCheckoutIdempotencyKey();
       clear();
       const token = result.accessToken || '';
-      saveLastOrder({ id: orderId, token, orderNumber: result.orderNumber || '', tableNumber });
+      saveLastOrder({ id: orderId, token, orderNumber: result.orderNumber || '', tableNumber: cleanTable });
       navigate(`/order/${encodeURIComponent(orderId)}${token ? `?token=${encodeURIComponent(token)}` : ''}`, { state: { orderNumber: result.orderNumber, total } });
     } catch (submitError) {
       if (submitError?.status && submitError.status >= 400 && submitError.status < 500) {
@@ -722,13 +741,13 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
       const orderNumber = `BH-${Math.floor(1000 + Math.random() * 9000)}`;
       recordNfcOrderToPos({
         id: localId, idempotencyKey: attemptKey, nfcKey: verifiedKey,
-        orderNumber, accessToken: localToken, tableNumber: Number(tableNumber),
-        customerName: name.trim(), phone: phone.trim(), paymentMethod, orderNote: orderNote.trim(),
+        orderNumber, accessToken: localToken, tableNumber: cleanTable,
+        customerName: cleanName, phone: cleanPhone, paymentMethod, orderNote: orderNote.trim(),
         status: 'PENDING', subtotal, tax, total, items: lines, createdAt: new Date().toISOString(),
       });
       idempotencyKeyRef.current = generateCheckoutIdempotencyKey();
       clear();
-      saveLastOrder({ id: localId, token: localToken, orderNumber, tableNumber });
+      saveLastOrder({ id: localId, token: localToken, orderNumber, tableNumber: cleanTable });
       navigate(`/order/${encodeURIComponent(localId)}?token=${encodeURIComponent(localToken)}`, { state: { orderNumber, total } });
     } finally { setSubmitting(false); }
   }
@@ -1010,17 +1029,18 @@ function MenuPage() {
       });
   };
   useEffect(() => {
-    if (!validFormat) { setLoading(false); return; }
+    if (!validFormat) { setLoading(false); return undefined; }
+    let active = true;
     setMenu(initialMenu);
-    loadMenu().finally(() => setLoading(false));
-    loadPublicSettings().then(setSettings);
+    loadMenu().finally(() => { if (active) setLoading(false); });
+    loadPublicSettings().then((s) => { if (active) setSettings(s); }).catch(() => {});
     let socket;
     try {
       socket = getSocket();
       const onMenuUpdate = () => loadMenu();
       socket.on('menu:updated', onMenuUpdate);
-      return () => { socket.off('menu:updated', onMenuUpdate); };
-    } catch { return undefined; }
+      return () => { active = false; socket.off('menu:updated', onMenuUpdate); };
+    } catch { return () => { active = false; }; }
   }, [effectiveMenuTable, urlKey]);
 
   const SIGNATURE_NAMES = useMemo(() => new Set([
@@ -1846,39 +1866,39 @@ function StatusPage() {
     }
   };
   useEffect(() => {
+    let active = true;
     refresh();
     const pollPublicOrder = () => {
       fetchPublicOrderStatus(orderId).then((publicOrder) => {
-        if (publicOrder) {
-          const normalizedStatus = publicOrder.stage === 'confirmed'
-            ? 'Received'
-            : stageToCustomerStatus(publicOrder.orderStatus || publicOrder.status || publicOrder.stage);
-          setOrder((prev) => ({
-            ...(prev || {}),
-            ...publicOrder,
-            status: normalizedStatus,
-          }));
-          setError('');
-          setLoading(false);
-        }
-      });
+        if (!active || !publicOrder) return;
+        const normalizedStatus = publicOrder.stage === 'confirmed'
+          ? 'Received'
+          : stageToCustomerStatus(publicOrder.orderStatus || publicOrder.status || publicOrder.stage);
+        setOrder((prev) => ({
+          ...(prev || {}),
+          ...publicOrder,
+          status: normalizedStatus,
+        }));
+        setError('');
+        setLoading(false);
+      }).catch(() => {});
     };
     pollPublicOrder();
     const publicTimer = window.setInterval(() => {
       if (!document.hidden) pollPublicOrder();
     }, 3500);
     const timer = window.setInterval(refresh, 20000);
-    const unsubPos = subscribePos(() => refresh());
+    const unsubPos = subscribePos(() => { if (active) refresh(); });
     let socket;
     try {
       socket = getSocket();
       socket.emit('join_order', { orderId, accessToken: token, token });
-      socket.emit('join_table', { tableNumber: Number(tableNumber) });
+      if (tableNumber) socket.emit('join_table', { tableNumber: Number(tableNumber) });
       const update = (payload) => { if (!payload?.id && !payload?._id && !payload?.orderId || String(payload.id || payload._id || payload.orderId) === String(orderId)) refresh(); };
       socket.on('order_updated', update);
-      return () => { window.clearInterval(publicTimer); unsubPos(); window.clearInterval(timer); socket.off('order_updated', update); socket.emit('leave_order', { orderId, accessToken: token, token }); };
-    } catch { return () => { window.clearInterval(publicTimer); unsubPos(); window.clearInterval(timer); }; }
-  }, [orderId, token]);
+      return () => { active = false; window.clearInterval(publicTimer); unsubPos(); window.clearInterval(timer); socket.off('order_updated', update); socket.emit('leave_order', { orderId, accessToken: token, token }); };
+    } catch { return () => { active = false; window.clearInterval(publicTimer); unsubPos(); window.clearInterval(timer); }; }
+  }, [orderId, token, tableNumber]);
   const rawState = order?.status || order?.orderStatus || order?.stage || 'Received';
   const state = order?.stage === 'confirmed' ? 'Received' : stageToCustomerStatus(rawState);
   const normalizedState = statusLabel(state);
@@ -1912,7 +1932,7 @@ function StatusPage() {
             <HeroEntrance role="btns">
               <div className="hb-hero-actions">
                 <DoodleButton shape="ticket" tone="vanilla" to={tableHref(tableNumber)}>
-                  Back to Table #{tableNumber} Menu →
+                  {tableNumber ? `Back to Table #${tableNumber} Menu →` : 'Back to Table Menu →'}
                 </DoodleButton>
               </div>
             </HeroEntrance>
@@ -2285,8 +2305,23 @@ function ReservationPage({ embedded = false }) {
 
   async function submit(event) {
     event.preventDefault();
+    if (submitting) return;
+    const cleanName = name.trim();
+    const cleanPhone = phone.trim();
+    if (!date || date < today) {
+      setError('Please pick today or a future date.');
+      return;
+    }
     if (!time) {
       setError('Please pick an available time slot.');
+      return;
+    }
+    if (!cleanName) {
+      setError('Please enter your name.');
+      return;
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 7) {
+      setError('Please enter a valid phone number (at least 7 digits).');
       return;
     }
     setError('');
@@ -2294,20 +2329,21 @@ function ReservationPage({ embedded = false }) {
 
     const guestCountLabel = Number(guests) === 1 ? '1 guest' : `${guests} guests`;
     const tableMatch = preferredTable.match(/\d+/);
-    const parsedTableNum = tableMatch ? Number(tableMatch[0]) : undefined;
+    const rawTableNum = tableMatch ? Number(tableMatch[0]) : NaN;
+    const parsedTableNum = Number.isInteger(rawTableNum) && rawTableNum >= 1 && rawTableNum <= 12 ? rawTableNum : undefined;
     const combinedNote = [preferredTable.trim() ? `Spot: ${preferredTable.trim()}` : '', note.trim()]
       .filter(Boolean)
       .join(' · ');
 
-    saveGuestProfile(name, phone);
+    saveGuestProfile(cleanName, cleanPhone);
 
     let code = '';
     try {
       const result = await api('/api/reservations', {
         method: 'POST',
         body: {
-          name: name.trim(),
-          phone: phone.trim(),
+          name: cleanName,
+          phone: cleanPhone,
           date,
           time: to24HourTime(time),
           guests: Number(guests),
@@ -2325,12 +2361,12 @@ function ReservationPage({ embedded = false }) {
     }
 
     const tableBit = preferredTable.trim() ? `, ${preferredTable.trim()}` : '';
-    const summaryText = `Table held for ${name.trim() || 'Guest'} (${guestCountLabel}, ${zone}${tableBit} at ${time} on ${date}). Zero deposit — show this code at the counter.`;
+    const summaryText = `Table held for ${cleanName || 'Guest'} (${guestCountLabel}, ${zone}${tableBit} at ${time} on ${date}). Zero deposit — show this code at the counter.`;
     const bookingRecord = {
       code,
       summary: summaryText,
-      guestName: name.trim() || 'Guest',
-      phone: phone.trim(),
+      guestName: cleanName || 'Guest',
+      phone: cleanPhone,
       date,
       time,
       guests: guestCountLabel,

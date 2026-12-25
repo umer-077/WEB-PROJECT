@@ -372,8 +372,12 @@ function StaffSignIn({ onSignedIn }) {
         return;
       }
       setStatusMsg('Invalid staff email or password. Access denied.');
-    } catch {
-      setStatusMsg('Invalid staff email or password. Access denied.');
+    } catch (err) {
+      if (err?.status && err.status !== 401) {
+        setStatusMsg(err.message || 'Authentication service unavailable. Please try again.');
+      } else {
+        setStatusMsg('Invalid staff email or password. Access denied.');
+      }
     } finally {
       setBusy(false);
     }
@@ -748,10 +752,11 @@ function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
   const punchTax = Math.round((punchSubtotal * punchGstPct) / 100);
   const punchTotal = punchSubtotal + punchTax;
 
+  const isPunchPaidNow = selectedTableNum === 0 ? true : punchPaidNow;
   function handlePunchSubmit(e) {
     e.preventDefault();
     if (!punchCart.length) return;
-    const effectivePaidNow = selectedTableNum === 0 ? true : punchPaidNow;
+    const effectivePaidNow = isPunchPaidNow;
     const nextState = punchCashierOrder({
       idempotencyKey: makePosIdempotencyKey(),
       tableNumber: selectedTableNum,
@@ -1382,14 +1387,14 @@ function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
                     <span>{money(punchTax)}</span>
                   </div>
                   <div className="bhpos-punch-totals-row is-grand">
-                    <strong>{punchPaidNow ? 'Total Payable Now' : 'Est. Total (GST finalized at pay)'}</strong>
+                    <strong>{isPunchPaidNow ? 'Total Payable Now' : 'Est. Total (GST finalized at pay)'}</strong>
                     <strong className="bhpos-text-sage">{money(punchTotal)}</strong>
                   </div>
                 </div>
               )}
 
               <button type="submit" disabled={punchCart.length === 0} className="bhpos-dark-cta-primary bhpos-tabular">
-                {punchPaidNow
+                {isPunchPaidNow
                   ? `Punch, Pay & Generate GC · ${money(punchTotal)}`
                   : `Punch & Send KOT · Sub ${money(punchSubtotal)}`}
               </button>
@@ -2034,7 +2039,8 @@ function OwnerCashFlowView({ posState, metrics, onPrintTicket }) {
                           type="button"
                           onClick={() => onPrintTicket({
                             kind: 'gc',
-                            paid: true,
+                            paid: !matchedCheck.voided,
+                            voided: Boolean(matchedCheck.voided),
                             docNumber: matchedCheck.checkNumber,
                             orderRef: (matchedCheck.orderNumbers || []).join(', '),
                             tableCode: matchedCheck.tableCode,
@@ -2346,14 +2352,7 @@ function StockControlView({ posState, metrics, user }) {
                       onChange={(e) => {
                         setCustomQty((p) => ({ ...p, [item.id]: e.target.value }));
                         if (qtyError[item.id]) {
-                          if (type === 'out' && qty > Number(item.quantity || 0)) {
-      setQtyError((prev) => ({
-        ...prev,
-        [item.id]: `Only ${item.quantity} ${item.unit} in stock — cannot deduct ${qty}.`,
-      }));
-      return;
-    }
-    setQtyError((prev) => {
+                          setQtyError((prev) => {
                             const next = { ...prev };
                             delete next[item.id];
                             return next;
@@ -2908,10 +2907,15 @@ export default function StaffApp() {
 
   async function handleManualSync() {
     setSyncing(true);
-    const fresh = await syncPosFromCloud({ force: true });
-    setPosState(fresh);
-    setSyncStatus(getPosSyncStatus());
-    window.setTimeout(() => setSyncing(false), 350);
+    try {
+      const fresh = await syncPosFromCloud({ force: true });
+      setPosState(fresh);
+      setSyncStatus(getPosSyncStatus());
+    } catch {
+      setSyncStatus(getPosSyncStatus());
+    } finally {
+      window.setTimeout(() => setSyncing(false), 350);
+    }
   }
 
   function handleSignedIn(sessionUser) {

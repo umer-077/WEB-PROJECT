@@ -775,7 +775,11 @@ export function BaristaVoiceAgent({
       audio.onended = finishItem;
 
       audio.onerror = () => {
-        if (speakSessionRef.current !== sessionId || started) return;
+        if (speakSessionRef.current !== sessionId) return;
+        if (started) {
+          finishItem();
+          return;
+        }
         if (isStatic && ttsStreamAvailableRef.current && fallbackText) {
           const liveUrl = `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&v=64k`;
           audioQueueRef.current.unshift({ src: liveUrl, fallbackText, isStatic: false });
@@ -937,8 +941,14 @@ export function BaristaVoiceAgent({
   useEffect(() => () => {
     clearInterimTimer();
     clearWalkTimers();
-    stopSpeaking();
+    stopSpeaking(true);
     try { recognitionRef.current?.abort(); } catch { /* ignore */ }
+    if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+      audioCtxRef.current.close().catch(() => {});
+    }
+    audioCtxRef.current = null;
+    analyserRef.current = null;
+    sourceNodeRef.current = null;
   }, [clearInterimTimer, clearWalkTimers, stopSpeaking]);
 
   // Process customer's spoken/typed message -> show user chat bubble immediately -> fetch Groq/local -> append Bruno chat bubble with inline suggestion cards & speak!
@@ -1028,7 +1038,24 @@ export function BaristaVoiceAgent({
 
           while (true) {
             const { done, value } = await reader.read();
-            if (done) break;
+            if (done) {
+              if (buf.trim()) {
+                const lines = buf.split('\n');
+                let evName = 'message';
+                let dataStr = '';
+                for (const line of lines) {
+                  if (line.startsWith('event:')) evName = line.slice(6).trim();
+                  else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+                }
+                if (dataStr) {
+                  try {
+                    const parsedEvt = JSON.parse(dataStr);
+                    if (evName === 'final') finalData = parsedEvt;
+                  } catch { /* ignore trailing partial frame */ }
+                }
+              }
+              break;
+            }
             if (speakSessionRef.current !== mySpeakSession) {
               reader.cancel().catch(() => {});
               return;
@@ -1109,9 +1136,9 @@ export function BaristaVoiceAgent({
           }
         }
       } catch {
-        window.clearTimeout(timer);
         if (speakSessionRef.current !== mySpeakSession) return;
       } finally {
+        window.clearTimeout(timer);
         if (chatAbortRef.current === controller) chatAbortRef.current = null;
       }
     }
@@ -1401,7 +1428,7 @@ export function BaristaVoiceAgent({
   }
 
   function resolveCardToMenuItem(card) {
-    if (!card) return null;
+    if (!card || (!card.id && !card.name)) return null;
     const byId = card.id
       ? items.find((i) => String(idOf(i) || '').toLowerCase() === String(card.id).toLowerCase())
       : null;
