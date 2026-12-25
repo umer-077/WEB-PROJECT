@@ -18,3 +18,5 @@ client/dist/
 CONFIDENTIAL_DATA_DO_NOT_UPLOAD.md
 .agent/
 skills-lock.json
+.vercel
+.env*
