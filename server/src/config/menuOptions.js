@@ -17,17 +17,11 @@ export function cloneDefaultMenuOptions() {
 }
 
 const coffeeCategories = new Set(['hot-coffee', 'iced-coffee', 'milk-based-coffee', 'specialty-coffee']);
-const beverageCategories = new Set([...coffeeCategories, 'tea-and-chai', 'coolers-and-shakes', 'cold-drinks-and-shakes']);
+const beverageCategories = new Set([...coffeeCategories, 'tea-and-chai']);
 const addOnCategories = new Set([
-  'ramen-and-asian',
-  'sandwiches-and-burgers',
-  'breakfast-and-sides',
+  'sandwiches-and-toast',
   'sandwiches',
-  'burgers',
   'wraps-and-paninis',
-  'pasta',
-  'breakfast',
-  'sides',
 ]);
 
 export function menuOptionsForCategory(slug) {
