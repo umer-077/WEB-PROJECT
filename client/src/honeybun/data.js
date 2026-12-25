@@ -62,11 +62,11 @@ export function getLiveOpenStatus(now = new Date()) {
 
 export const PHOTOS = {
   heroOven: '/images/hero-bar.jpg',
-  storyThen: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1100&q=80',
-  storyNow: 'https://images.unsplash.com/photo-1511920170033-f8396924c348?auto=format&fit=crop&w=1100&q=80',
+  storyThen: '/images/hero-table.jpg',
+  storyNow: '/images/hero-latte-pour.jpg',
   celebrationCake: '/images/preorder-box.jpg',
   birthdayCake: '/images/preorder-box.jpg',
-  storefront: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=1600&q=85',
+  storefront: '/images/hero-bar.jpg',
 };
 
 export const MARQUEE_ITEMS = [
@@ -298,25 +298,25 @@ export const GALLERY_TABS = [
     id: 'awning',
     label: 'Gulberg III storefront',
     caption: 'Our warm neighbourhood espresso bar on MM Alam Road, Gulberg III, Lahore.',
-    image: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=1400&q=85',
+    image: '/images/hero-bar.jpg',
   },
   {
     id: 'espresso',
     label: 'The espresso bar',
     caption: 'Single-origin shots pulled fresh and synced live with our kitchen display.',
-    image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1400&q=85',
+    image: '/images/hero-latte-pour.jpg',
   },
   {
     id: 'nfc-tables',
     label: 'NFC-enabled tables',
     caption: '12 verified indoor, window, and patio tables — just tap your phone to order.',
-    image: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1400&q=85',
+    image: '/images/hero-table.jpg',
   },
   {
     id: 'pastry',
     label: 'Morning bakes',
     caption: 'Flaky croissants, fudge brownies, and warm bites baked fresh daily.',
-    image: 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=1400&q=85',
+    image: '/images/hero-croissants.jpg',
   },
 ];
 

@@ -1676,8 +1676,25 @@ export function BaristaVoiceAgent({
               )}
             </div>
 
-            {/* Clean, Spacious Bottom Voice Bar */}
+            {/* Clean, Spacious Bottom Voice Bar + 1-Tap Mood Chips */}
             <div className="hb-v3-dock">
+              <div className="hb-v3-mood-strip" role="group" aria-label="Quick barista suggestions">
+                {[
+                  { label: 'Strong coffee', prompt: 'Recommend a strong hot coffee' },
+                  { label: 'Iced & sweet', prompt: 'Recommend something iced and sweet' },
+                  { label: 'Warm pastry', prompt: 'Recommend a pastry to pair with coffee' },
+                ].map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    className="hb-v3-mood-chip"
+                    disabled={isThinking}
+                    onClick={() => processUserMessage(chip.prompt)}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
               <form className="hb-v3-composer" onSubmit={handleTextSubmit}>
                 <button
                   type="button"

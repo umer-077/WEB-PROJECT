@@ -75,11 +75,16 @@ export function HoneybunLayout({
 
   useEffect(() => {
     if (!drawerOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e) => {
       if (e.key === 'Escape') setDrawerOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [drawerOpen]);
 
   return (
@@ -275,7 +280,7 @@ export function HoneybunLayout({
                     {[
                       { name: 'Iced Latte', src: '/images/card-iced-latte.jpg' },
                       { name: 'Flat White', src: '/images/card-flat-white.jpg' },
-                      { name: 'Signature Tonkotsu Ramen', label: 'Tonkotsu Ramen', src: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=80' },
+                      { name: 'Vienna Coffee', src: '/images/card-vienna.jpg' },
                     ].map((sig) => (
                       <Link
                         key={sig.name}

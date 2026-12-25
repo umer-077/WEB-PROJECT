@@ -20,6 +20,20 @@ import { EnquiryForm } from './EnquiryForm.jsx';
    5. MENU PAGE — /menu
    ========================================================================= */
 export function HoneybunMenuPage() {
+  const [menuQuery, setMenuQuery] = useState('');
+  const cleanQ = menuQuery.trim().toLowerCase();
+  const filteredCategories = cleanQ
+    ? MENU_CATEGORIES.map((cat) => ({
+      ...cat,
+      items: cat.items.filter((item) => (
+        `${item.name} ${item.description} ${(item.dietary || []).join(' ')} ${cat.title}`
+          .toLowerCase()
+          .includes(cleanQ)
+      )),
+    })).filter((cat) => cat.items.length > 0)
+    : MENU_CATEGORIES;
+  const totalMatches = filteredCategories.reduce((sum, c) => sum + c.items.length, 0);
+
   return (
     <HoneybunLayout
       title="Menu — What’s brewing today"
@@ -68,7 +82,47 @@ export function HoneybunMenuPage() {
 
       <div className="hb-band hb-band-vanilla hb-menu-grid-bg hb-section">
         <div className="hb-container hb-menu-sections">
-          {MENU_CATEGORIES.map((cat, idx) => (
+          <div className="hb-menu-search-bar">
+            <label className="hb-menu-search-field" htmlFor="hb-public-menu-search">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                id="hb-public-menu-search"
+                type="search"
+                value={menuQuery}
+                onChange={(e) => setMenuQuery(e.target.value)}
+                placeholder="Search espresso, iced latte, ramen, croissants…"
+                className="hb-menu-search-input"
+              />
+              {menuQuery && (
+                <button
+                  type="button"
+                  className="hb-menu-search-clear"
+                  aria-label="Clear menu search"
+                  onClick={() => setMenuQuery('')}
+                >
+                  ×
+                </button>
+              )}
+            </label>
+            {cleanQ && (
+              <span className="hb-menu-search-count">
+                {totalMatches} {totalMatches === 1 ? 'item' : 'items'}
+              </span>
+            )}
+          </div>
+
+          {filteredCategories.length === 0 ? (
+            <div className="hb-card hb-menu-empty-card">
+              <h2 className="hb-h3">Nothing matched &ldquo;{menuQuery}&rdquo;</h2>
+              <p className="hb-muted">Try searching for latte, espresso, ramen, chai, or croissant.</p>
+              <DoodleButton shape="ticket" tone="cherry" compact onClick={() => setMenuQuery('')}>
+                Clear search
+              </DoodleButton>
+            </div>
+          ) : filteredCategories.map((cat, idx) => (
             <section id={`cat-${cat.id}`} className={`hb-menu-group ${idx > 0 ? 'has-dotted-divider' : ''}`} key={cat.id}>
               <Reveal variant="text" className="hb-menu-group-head-clean">
                 <h2 className="hb-h2">{cat.title}</h2>
@@ -195,9 +249,8 @@ export function HoneybunCateringPage() {
         <div className="hb-container">
           <Reveal variant="text" className="hb-section-head">
             <div>
-              <span className="hb-label">Editable sample packages</span>
               <h2 className="hb-h2">Made for a crowd</h2>
-              <p className="hb-lead hb-muted">Boxed, labelled, and ready to set straight on the table.</p>
+              <p className="hb-lead hb-muted">Boxed, labelled, and ready to set straight on the table — customizable for any group size.</p>
             </div>
           </Reveal>
 
@@ -219,8 +272,7 @@ export function HoneybunCateringPage() {
           </div>
 
           <Reveal variant="text" className="hb-steps-band">
-            <span className="hb-label">How it works</span>
-            <h2 className="hb-h3">Three easy steps</h2>
+            <h2 className="hb-h3">How group orders work</h2>
             <ol className="hb-steps-grid">
               {[
                 {
@@ -257,7 +309,6 @@ export function HoneybunCateringPage() {
       <section id="quote" className="hb-band hb-band-cherry hb-section">
         <div className="hb-container hb-two-col hb-catering-form-grid">
           <Reveal variant="text" className="hb-story-copy">
-            <span className="hb-label hb-label-vanilla">Events &amp; office enquiry</span>
             <h2 className="hb-h2">Tell us about your event</h2>
             <p className="hb-lead">
               Office morning, studio launch, or weekend meetup — send over the rough numbers and we’ll put a spread together.
@@ -335,24 +386,56 @@ export function HoneybunVisitPage() {
 
       <section className="hb-band hb-band-vanilla hb-section">
         <div className="hb-container">
-          {/* Interactive Photo Gallery with Framer Motion always-mounted crossfade */}
-          <Reveal variant="photo" className="hb-gallery-block">
-            <div className="hb-gallery-tabs" role="tablist" aria-label="Brew House photos">
-              {GALLERY_TABS.map((tab) => (
+          {/* Editorial Lookbook Photo Gallery with Controls & Caption Scrim */}
+          <Reveal variant="photo" className="hb-gallery-block hb-gallery-lookbook">
+            <div className="hb-gallery-topbar">
+              <div className="hb-gallery-tabs" role="tablist" aria-label="Brew House photos">
+                {GALLERY_TABS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab.id}
+                    className={`hb-gallery-tab ${activeTab === tab.id ? 'active' : ''}`}
+                    onClick={() => setActiveTab(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <div className="hb-gallery-controls" aria-label="Gallery slide controls">
+                <span className="hb-gallery-counter">
+                  {String(GALLERY_TABS.findIndex((t) => t.id === activeTab) + 1).padStart(2, '0')} / {String(GALLERY_TABS.length).padStart(2, '0')}
+                </span>
                 <button
-                  key={tab.id}
                   type="button"
-                  role="tab"
-                  aria-selected={activeTab === tab.id}
-                  className={`hb-gallery-tab ${activeTab === tab.id ? 'active' : ''}`}
-                  onClick={() => setActiveTab(tab.id)}
+                  className="hb-gallery-arrow"
+                  aria-label="Previous photo"
+                  onClick={() => {
+                    const idx = GALLERY_TABS.findIndex((t) => t.id === activeTab);
+                    const prev = (idx - 1 + GALLERY_TABS.length) % GALLERY_TABS.length;
+                    setActiveTab(GALLERY_TABS[prev].id);
+                  }}
                 >
-                  {tab.label}
+                  ←
                 </button>
-              ))}
+                <button
+                  type="button"
+                  className="hb-gallery-arrow"
+                  aria-label="Next photo"
+                  onClick={() => {
+                    const idx = GALLERY_TABS.findIndex((t) => t.id === activeTab);
+                    const next = (idx + 1) % GALLERY_TABS.length;
+                    setActiveTab(GALLERY_TABS[next].id);
+                  }}
+                >
+                  →
+                </button>
+              </div>
             </div>
-            <figure className="hb-gallery-figure">
-              <div className="hb-gallery-stage">
+
+            <figure className="hb-gallery-figure hb-gallery-lookbook-figure">
+              <div className="hb-gallery-stage hb-gallery-lookbook-stage">
                 {GALLERY_TABS.map((tab) => (
                   <motion.img
                     key={tab.id}
@@ -364,12 +447,16 @@ export function HoneybunVisitPage() {
                       opacity: activeTab === tab.id ? 1 : 0,
                       scale: activeTab === tab.id ? 1 : 1.03,
                     }}
-                    transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
                     style={{ zIndex: activeTab === tab.id ? 2 : 1 }}
                   />
                 ))}
+                <div className="hb-gallery-scrim" aria-hidden="true" />
+                <figcaption className="hb-gallery-overlay-caption">
+                  <strong>{currentGallery.label}</strong>
+                  <span>{currentGallery.caption}</span>
+                </figcaption>
               </div>
-              <figcaption>{currentGallery.caption}</figcaption>
             </figure>
           </Reveal>
 
