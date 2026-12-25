@@ -297,27 +297,77 @@ function playWalkStepSfx(isLeft = true) {
   } catch { /* ignore */ }
 }
 
-function sanitizeForFishAudio(rawText) {
-  return String(rawText || '')
-    .replace(/\$\s*([\d,]+(?:\.\d{1,2})?)/g, (_, digits) => `${String(digits).replace(/,/g, '')} rupees`)
-    .replace(/(?:Rs\.?|PKR)\s*([\d,]+)/gi, (_, digits) => `${String(digits).replace(/,/g, '')} rupees`)
-    .replace(/\b(?:US\s+)?dollars?\b/gi, 'rupees')
-    .replace(/&/g, ' and ')
+const URDU_CHAR_DETECT_RE = /[\u0600-\u06FF]/g;
+
+function isUrduSpeechText(rawText, langHint = '') {
+  const hint = String(langHint || '').trim().toLowerCase();
+  if (hint.startsWith('ur')) return true;
+  const strippedGreeting = String(rawText || '')
+    .replace(/(?:السلام\s*عل[یي]کم|وعل[یي]کم\s*السلام|الحمد\s*لل[ہه])/g, '')
+    .trim();
+  const matches = strippedGreeting.match(URDU_CHAR_DETECT_RE) || [];
+  return matches.length >= 4;
+}
+
+function sanitizeForSpeech(rawText, isUrdu = false) {
+  const base = String(rawText || '')
     .replace(/\*\*(.*?)\*\*/g, '$1')
     .replace(/\*(.*?)\*/g, '$1')
     .replace(/__(.*?)__/g, '$1')
     .replace(/[()[\]{}"'`#_~]/g, ' ')
+    .replace(/\+/g, '')
+    .replace(/[✓★☕🔥🧾📌📱]/g, '');
+
+  if (isUrdu) {
+    return base
+      .replace(/ك/g, 'ک')
+      .replace(/ي/g, 'ی')
+      .replace(/ة/g, 'ہ')
+      .replace(/\$\s*([\d,]+(?:\.\d{1,2})?)/g, (_, digits) => `${String(digits).replace(/,/g, '')} روپے`)
+      .replace(/(?:Rs\.?|PKR)\s*([\d,]+)/gi, (_, digits) => `${String(digits).replace(/,/g, '')} روپے`)
+      .replace(/([\d,]+)\s*rupees?\b/gi, (_, digits) => `${String(digits).replace(/,/g, '')} روپے`)
+      .replace(/\b(?:US\s+)?dollars?\b/gi, 'روپے')
+      .replace(/&/g, ' اور ')
+      .replace(/[—–·•]/g, '، ')
+      .replace(/\s+-\s+/g, '، ')
+      .replace(/\s+،/g, '،')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  return base
+    .replace(/\$\s*([\d,]+(?:\.\d{1,2})?)/g, (_, digits) => `${String(digits).replace(/,/g, '')} rupees`)
+    .replace(/(?:Rs\.?|PKR)\s*([\d,]+)/gi, (_, digits) => `${String(digits).replace(/,/g, '')} rupees`)
+    .replace(/\b(?:US\s+)?dollars?\b/gi, 'rupees')
+    .replace(/&/g, ' and ')
     .replace(/[—–·•]/g, ', ')
     .replace(/\s+-\s+/g, ', ')
-    .replace(/\+/g, '')
-    .replace(/[✓★☕🔥🧾📌📱]/g, '')
     .replace(/\s+,/g, ',')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-function pickBestMaleBrowserVoice(voices = []) {
+function pickBestMaleBrowserVoice(voices = [], isUrdu = false) {
   if (!Array.isArray(voices) || voices.length === 0) return null;
+  if (isUrdu) {
+    const urduVoices = voices.filter((v) => /^ur/i.test(v.lang || '') || /urdu|asad|salman/i.test(v.name || ''));
+    if (urduVoices.length > 0) {
+      const scoredUr = urduVoices
+        .map((v) => {
+          const n = String(v.name || '');
+          const l = String(v.lang || '');
+          let score = 20;
+          if (/ur-pk/i.test(l)) score += 60;
+          if (/asad|salman|male/i.test(n)) score += 50;
+          if (/natural|neural|online/i.test(n)) score += 45;
+          if (/uzma|gul|female/i.test(n)) score -= 40;
+          return { v, score };
+        })
+        .sort((a, b) => b.score - a.score);
+      return scoredUr[0]?.v || urduVoices[0];
+    }
+    return null;
+  }
   const femaleRe = /zira|aria|jenny|samantha|hazel|victoria|karen|moira|emma|ava|sonia|libby|susan|heera|female|google us english|linda|catherine|tessa|fiona/i;
   const maleRe = /brian|andrew|guy|christopher|ryan|davis|daniel|aaron|alex|arthur|oliver|george|james|richard|david|mark|male/i;
   const scored = voices
@@ -403,7 +453,9 @@ export function BaristaVoiceAgent({
   const pendingRevealTimerRef = useRef(null);
   const chatAbortRef = useRef(null);
   const ttsWarmedRef = useRef(false);
-  const ttsStreamAvailableRef = useRef(true);
+  const ttsStreamAvailableRef = useRef(false);
+  const ttsUrduFishAvailableRef = useRef(false);
+  const nodeTtsAvailableRef = useRef(false);
   const ttsFallbackNotifiedRef = useRef(false);
   const llmAvailableRef = useRef(true);
   const micPermittedRef = useRef(false);
@@ -533,15 +585,25 @@ export function BaristaVoiceAgent({
         .then((info) => {
           if (info?.fallback || info?.hasFishKey === false) {
             ttsStreamAvailableRef.current = false;
-            if (!ttsFallbackNotifiedRef.current) {
-              ttsFallbackNotifiedRef.current = true;
-              console.info('[Hasan Voice] Fish Audio key not configured — using graceful browser voice fallback.');
-            }
+            ttsUrduFishAvailableRef.current = false;
           } else if (info?.ok) {
             ttsStreamAvailableRef.current = true;
+            ttsUrduFishAvailableRef.current = Boolean(info.hasUrduFishVoice);
           }
         })
-        .catch(() => {});
+        .catch(() => { ttsStreamAvailableRef.current = false; });
+      fetch('/api/tts?warm=1')
+        .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
+        .then((info) => {
+          if (info?.ok) {
+            nodeTtsAvailableRef.current = true;
+            if (!ttsFallbackNotifiedRef.current && !info.hasFishKey) {
+              ttsFallbackNotifiedRef.current = true;
+              console.info('[Hasan Voice] Using native bilingual neural TTS (ur-PK-AsadNeural + en-US-GuyNeural).');
+            }
+          }
+        })
+        .catch(() => { nodeTtsAvailableRef.current = false; });
       fetch('/api/barista-chat')
         .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
         .then((d) => {
@@ -705,7 +767,7 @@ export function BaristaVoiceAgent({
     }
 
     isPlayingAudioRef.current = true;
-    const { src, fallbackText, isStatic } = nextItem;
+    const { src, fallbackUrl = '', fallbackText, isStatic, isUrdu = false } = nextItem;
 
     const finishItem = () => {
       if (speakSessionRef.current !== sessionId) return;
@@ -719,7 +781,7 @@ export function BaristaVoiceAgent({
       }
     };
 
-    const playMaleBrowserFallback = (textToSpeak) => {
+    const playMaleBrowserFallback = (textToSpeak, urduFlag) => {
       if (speakSessionRef.current !== sessionId) return;
       flushPendingReveal();
       if (!window.speechSynthesis || !textToSpeak) {
@@ -730,12 +792,12 @@ export function BaristaVoiceAgent({
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(textToSpeak);
         const voices = voicesRef.current.length ? voicesRef.current : (window.speechSynthesis.getVoices?.() || []);
-        const bestMale = pickBestMaleBrowserVoice(voices);
-        if (bestMale) utter.voice = bestMale;
-        utter.lang = bestMale?.lang || 'en-US';
-        utter.rate = 1.02;
-        utter.pitch = 0.94;
-        setVoiceEngineTag('Browser Voice');
+        const bestVoice = pickBestMaleBrowserVoice(voices, urduFlag);
+        if (bestVoice) utter.voice = bestVoice;
+        utter.lang = urduFlag ? (bestVoice?.lang || 'ur-PK') : (bestVoice?.lang || 'en-US');
+        utter.rate = urduFlag ? 0.98 : 1.02;
+        utter.pitch = urduFlag ? 0.96 : 0.94;
+        setVoiceEngineTag(urduFlag ? 'Browser Urdu' : 'Browser Voice');
         let t = 0;
         utter.onstart = () => {
           if (speakSessionRef.current !== sessionId) return;
@@ -761,18 +823,18 @@ export function BaristaVoiceAgent({
       }
     };
 
-    if (!isStatic && !ttsStreamAvailableRef.current) {
-      playMaleBrowserFallback(fallbackText);
+    if (!src) {
+      playMaleBrowserFallback(fallbackText, isUrdu);
       return;
     }
 
     try {
       const audio = getSharedAudioElement();
       if (!audio) {
-        playMaleBrowserFallback(fallbackText);
+        playMaleBrowserFallback(fallbackText, isUrdu);
         return;
       }
-      setVoiceEngineTag('Fish Audio');
+      setVoiceEngineTag(isUrdu ? 'Urdu Neural' : (src.includes('/api/tts/stream') ? 'Fish Audio' : 'Neural Voice'));
 
       let started = false;
 
@@ -793,13 +855,22 @@ export function BaristaVoiceAgent({
           finishItem();
           return;
         }
-        if (isStatic && ttsStreamAvailableRef.current && fallbackText) {
-          const liveUrl = `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&v=64k`;
-          audioQueueRef.current.unshift({ src: liveUrl, fallbackText, isStatic: false });
+        if (fallbackUrl) {
+          audioQueueRef.current.unshift({ src: fallbackUrl, fallbackUrl: '', fallbackText, isStatic: false, isUrdu });
           playNextQueuedAudio(sessionId, afterAction);
           return;
         }
-        playMaleBrowserFallback(fallbackText);
+        if (isStatic && fallbackText) {
+          const liveUrl = ttsStreamAvailableRef.current
+            ? `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&lang=en-US&v=64k`
+            : (nodeTtsAvailableRef.current ? `/api/tts?text=${encodeURIComponent(fallbackText)}&lang=en-US` : '');
+          if (liveUrl) {
+            audioQueueRef.current.unshift({ src: liveUrl, fallbackUrl: '', fallbackText, isStatic: false, isUrdu: false });
+            playNextQueuedAudio(sessionId, afterAction);
+            return;
+          }
+        }
+        playMaleBrowserFallback(fallbackText, isUrdu);
       };
 
       audio.src = src;
@@ -807,25 +878,55 @@ export function BaristaVoiceAgent({
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
           if (speakSessionRef.current === sessionId && !started) {
-            playMaleBrowserFallback(fallbackText);
+            if (fallbackUrl) {
+              audioQueueRef.current.unshift({ src: fallbackUrl, fallbackUrl: '', fallbackText, isStatic: false, isUrdu });
+              playNextQueuedAudio(sessionId, afterAction);
+            } else {
+              playMaleBrowserFallback(fallbackText, isUrdu);
+            }
           }
         });
       }
     } catch {
       if (speakSessionRef.current === sessionId) {
-        playMaleBrowserFallback(fallbackText);
+        playMaleBrowserFallback(fallbackText, isUrdu);
       }
     }
   }, [flushPendingReveal, getSharedAudioElement, setVoiceLevel, startAudioLipSync, stopLipSync]);
 
-  // Enqueues a live streamed sentence into the active turn's CDN-cacheable Fish Audio playback queue
-  const enqueueSpeechChunk = useCallback((sentence, sessionId, afterAction = 'idle') => {
-    const clean = sanitizeForFishAudio(sentence);
+  // Enqueues a bilingual sentence:
+  // - Urdu -> native Pakistani neural voice (`/api/tts?lang=ur-PK` -> ur-PK-AsadNeural) unless FISH_URDU_VOICE_ID is set
+  // - English -> Fish Audio streaming (`/api/tts/stream?lang=en-US`) with automatic failover to `/api/tts?lang=en-US` (en-US-GuyNeural)
+  const enqueueSpeechChunk = useCallback((sentence, sessionId, afterAction = 'idle', langHint = '') => {
+    const isUrdu = isUrduSpeechText(sentence, langHint);
+    const clean = sanitizeForSpeech(sentence, isUrdu);
     if (!clean || !voiceOutputOn || typeof window === 'undefined') return;
     if (speakSessionRef.current !== sessionId) return;
-    // Stable CDN-cacheable URL (no Date.now() cache-buster!) -> Vercel Edge serves repeated lines in <100ms at $0!
-    const streamUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&v=64k`;
-    audioQueueRef.current.push({ src: streamUrl, fallbackText: clean, isStatic: false });
+
+    const langParam = isUrdu ? 'ur-PK' : 'en-US';
+    const nodeUrl = nodeTtsAvailableRef.current
+      ? `/api/tts?text=${encodeURIComponent(clean)}&lang=${langParam}`
+      : '';
+    const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=64k`;
+
+    let primarySrc = '';
+    let fallbackUrl = '';
+
+    if (isUrdu) {
+      if (ttsUrduFishAvailableRef.current) {
+        primarySrc = fishUrl;
+        fallbackUrl = nodeUrl;
+      } else if (nodeUrl) {
+        primarySrc = nodeUrl;
+      }
+    } else if (ttsStreamAvailableRef.current) {
+      primarySrc = fishUrl;
+      fallbackUrl = nodeUrl;
+    } else if (nodeUrl) {
+      primarySrc = nodeUrl;
+    }
+
+    audioQueueRef.current.push({ src: primarySrc, fallbackUrl, fallbackText: clean, isStatic: false, isUrdu });
     if (!isPlayingAudioRef.current) {
       playNextQueuedAudio(sessionId, afterAction);
     }
@@ -838,15 +939,18 @@ export function BaristaVoiceAgent({
     const sessionId = speakSessionRef.current;
     audioQueueRef.current.push({
       src: HASAN_GREETING_AUDIO_URL,
-      fallbackText: sanitizeForFishAudio(GREETING_LINE),
+      fallbackUrl: '',
+      fallbackText: sanitizeForSpeech(GREETING_LINE, false),
       isStatic: true,
+      isUrdu: false,
     });
     playNextQueuedAudio(sessionId, 'idle');
   }, [playNextQueuedAudio, stopSpeaking, voiceOutputOn]);
 
   // Direct zero-buffer streaming speech helper for non-streamed / fallback replies
-  const speakText = useCallback((text, afterAction = 'idle') => {
-    const clean = sanitizeForFishAudio(text);
+  const speakText = useCallback((text, afterAction = 'idle', langHint = '') => {
+    const isUrdu = isUrduSpeechText(text, langHint);
+    const clean = sanitizeForSpeech(text, isUrdu);
     if (!clean || !voiceOutputOn || typeof window === 'undefined') {
       stopLipSync();
       setAction(afterAction);
@@ -854,7 +958,7 @@ export function BaristaVoiceAgent({
     }
     stopSpeaking(false);
     const sessionId = speakSessionRef.current;
-    enqueueSpeechChunk(clean, sessionId, afterAction);
+    enqueueSpeechChunk(clean, sessionId, afterAction, langHint);
   }, [enqueueSpeechChunk, stopLipSync, stopSpeaking, voiceOutputOn]);
 
   // Smooth bipedal corner walk patrol (only triggers from true idle so special animations are never interrupted)
@@ -1088,9 +1192,9 @@ export function BaristaVoiceAgent({
               try {
                 const parsedEvt = JSON.parse(dataStr);
                 if (evName === 'speech_chunk' && parsedEvt?.sentence) {
-                  // Start Fish Audio Edge streaming immediately on Sentence 1 while LLM finishes ui_cards!
+                  // Start bilingual TTS immediately on Sentence 1 while LLM finishes ui_cards!
                   streamedSentenceCount += 1;
-                  enqueueSpeechChunk(parsedEvt.sentence, mySpeakSession, 'idle');
+                  enqueueSpeechChunk(parsedEvt.sentence, mySpeakSession, 'idle', parsedEvt.lang || '');
                 } else if (evName === 'final') {
                   finalData = parsedEvt;
                 }
@@ -1122,6 +1226,7 @@ export function BaristaVoiceAgent({
             rec = {
               ...rec,
               intent,
+              replyLang: finalData.replyLang || rec.replyLang || '',
               show_barista_pick: showPick,
               spoken_reply: String(finalData.spoken_reply || finalData.reply || '').trim(),
               ui_cards: allowCards ? rawCards.slice(0, 2) : [],
@@ -1227,7 +1332,7 @@ export function BaristaVoiceAgent({
       ]);
     } else {
       if (streamedSentenceCount === 0) {
-        enqueueSpeechChunk(spokenReply, mySpeakSession, 'idle');
+        enqueueSpeechChunk(spokenReply, mySpeakSession, 'idle', rec.replyLang || '');
       }
       // Tight voice-text sync: show bubble immediately if audio is already playing,
       // otherwise hold for up to 300ms (or until audio.onplaying fires, whichever comes first!)
