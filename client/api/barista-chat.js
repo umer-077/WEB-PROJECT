@@ -132,23 +132,79 @@ function cardFromMenu(menuSummary, names = []) {
   return cards.slice(0, 2);
 }
 
+const URDU_MENU_NAMES = [
+  [/iced spanish latte/i, 'آئسڈ اسپینش لاٹے'],
+  [/iced latte/i, 'آئسڈ لاٹے'],
+  [/iced americano/i, 'آئسڈ امریکانو'],
+  [/cold brew/i, 'کولڈ بریو'],
+  [/pistachio latte/i, 'پستہ لاٹے'],
+  [/salted caramel latte/i, 'سالٹڈ کیرامل لاٹے'],
+  [/flat white/i, 'فلیٹ وائٹ'],
+  [/cappuccino/i, 'کیپوچینو'],
+  [/double espresso/i, 'ڈبل ایسپریسو'],
+  [/espresso/i, 'ایسپریسو'],
+  [/americano/i, 'امریکانو'],
+  [/cortado/i, 'کورٹاڈو'],
+  [/vienna coffee/i, 'ویانا کافی'],
+  [/irish coffee/i, 'آئرش کافی'],
+  [/signature tonkotsu ramen/i, 'سگنیچر ٹونکوٹسو رامین'],
+  [/spicy miso ramen/i, 'اسپائسی میسو رامین'],
+  [/ramen/i, 'رامین'],
+  [/brew house smash burger/i, 'بریو ہاؤس اسمیش برگر'],
+  [/smash burger/i, 'اسمیش برگر'],
+  [/chicken club sandwich/i, 'چکن کلب سینڈوچ'],
+  [/chocolate fudge brownie/i, 'چاکلیٹ فج براؤنی'],
+  [/butter croissant/i, 'بٹر کرواساں'],
+  [/new york cheesecake/i, 'نیویارک چیز کیک'],
+  [/karak chai/i, 'کڑک چائے'],
+  [/kashmiri pink tea/i, 'کشمیری گلابی چائے'],
+  [/masala chai/i, 'مصالحہ چائے'],
+  [/matcha/i, 'ماچا'],
+  [/mint margarita/i, 'منٹ مارگریٹا'],
+  [/latte/i, 'لاٹے'],
+];
+
+function toUrduMenuName(name) {
+  const raw = String(name || '').trim();
+  for (const [re, urdu] of URDU_MENU_NAMES) {
+    if (re.test(raw)) return urdu;
+  }
+  return raw;
+}
+
+const URDU_SCRIPT_DETECT_RE = /[\u0600-\u06FF]/;
+const ROMAN_URDU_DETECT_RE = /\b(?:tum|aap|yaar|bhai|bhaar|jao|karo|kya|kia|hai|hain|nahi|nai|mujhe|mera|meri|teri|tera|chahiye|batao|dikhao|theek|kuch|mein|aur|thanda|thandi|garam|pilao|khana|bhook|bhookh|thak|gaya|gayi|acha|achha|shukriya|shukria|jazakallah|salam|assalam|walaikum|wsalam|kaise|kese|haal|scene|haan|hanji|bilkul|dafa|bakwas|chalo|abhi|bohat|bahut|lagta|meetha|meethi|kitne|kitna|kitnay|qeemat|sasta|sasti|bulao|mangwana|le\s*aao|allah\s*hafiz|khuda\s*hafiz|nashta|kahan|kidhar)\b/i;
+
+function detectReplyLang(userText, voiceLang = 'en-US') {
+  const raw = String(userText || '').trim();
+  if (URDU_SCRIPT_DETECT_RE.test(raw)) return 'ur';
+  if (ROMAN_URDU_DETECT_RE.test(raw)) return 'ur';
+  if (String(voiceLang || '').trim().toLowerCase().startsWith('ur')) return 'ur';
+  return 'en';
+}
+
 /**
  * Zero-Latency Top-15 Common Cafe Query Cache (~5ms JSON + Edge CDN-cached MP3 audio!).
- * Returns a fully structured response for canonical everyday cafe requests.
+ * Returns a fully structured bilingual (natural English or natural Pakistani Urdu) response.
  */
-function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
+function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceLang = 'en-US') {
   const key = normalizeQueryKey(rawMessage);
   if (!key || key.length > 72) return null;
 
+  const replyLang = detectReplyLang(rawMessage, voiceLang);
+  const isUrdu = replyLang === 'ur';
   const wifiSsid = tableContext.wifiSsid || 'BrewHouse_Guest_5G';
   const wifiPass = tableContext.wifiPass || 'FreshBeans2026';
 
   // 1. Wa Alaikum Assalam (guest returning Hasan's Salam -> never echo Wa Alaikum Assalam back)
-  if (/^(wa\s*alaikum\s*assalam|walaikum\s*assalam|wsalam|ws)$/.test(key)) {
+  if (/^(wa\s*alaikum\s*assalam|walaikum\s*assalam|wsalam|ws|وعلیکم\s*السلام|وعليكم\s*السلام)$/.test(key)) {
     return {
       intent: 'small_talk',
       show_barista_pick: false,
-      spoken_reply: 'So glad you are here! Are you craving hot coffee, something iced, or a warm bite?',
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'خوش آمدید! بتائیں، آج گرم کافی لینا پسند کریں گے، کچھ ٹھنڈا، یا کھانے کے لیے کچھ منگوائیں؟'
+        : 'So glad you are here! Are you craving hot coffee, something iced, or a warm bite?',
       ui_cards: [],
       pairing: null,
       addToCart: null,
@@ -158,11 +214,14 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 2. Simple Greeting
-  if (/^(hi|hey|hello|helo|assalamu alaikum|assalam o alaikum|salam|aoa|good morning|good afternoon|good evening)$/.test(key)) {
+  if (/^(hi|hey|hello|helo|assalamu alaikum|assalam o alaikum|salam|aoa|good morning|good afternoon|good evening|السلام\s*علیکم|اسلام\s*علیکم|السلام\s*عليكم|سلام|ہیلو)$/.test(key)) {
     return {
       intent: 'small_talk',
       show_barista_pick: false,
-      spoken_reply: 'Assalamu Alaikum! Welcome to Brew House. Want a cold coffee, hot espresso, or a bite?',
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'السلام علیکم! بریو ہاؤس میں خوش آمدید۔ آپ ٹھنڈی کافی لینا چاہیں گے، گرم ایسپریسو، یا کھانے کے لیے کچھ؟'
+        : 'Assalamu Alaikum! Welcome to Brew House. Want a cold coffee, hot espresso, or a bite?',
       ui_cards: [],
       pairing: null,
       addToCart: null,
@@ -173,21 +232,29 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
 
   const spokenPrice = (card, fallback) => {
     const p = Math.round(Number(card?.price) || fallback || 0);
-    return p > 0 ? `${p} rupees` : '';
+    if (p <= 0) return '';
+    return isUrdu ? `${p} روپے` : `${p} rupees`;
   };
 
   // 3. Cold Coffee Recommendation
-  if (/^(recommend (a |me a )?cold coffee|cold coffee|iced coffee|something cold|recommend (an )?iced coffee|thandi coffee|kuch thanda|iced drink)$/.test(key)) {
+  if (/^(recommend (a |me a )?cold coffee|cold coffee|iced coffee|something cold|recommend (an )?iced coffee|thandi coffee|kuch thanda|iced drink|ٹھنڈی کافی|کچھ ٹھنڈا|آئسڈ کافی|کولڈ کافی)$/.test(key)) {
     const cards = cardFromMenu(menuSummary, ['Iced Spanish Latte', 'Iced Latte']);
     const [c1, c2] = cards;
-    const reply = c1 && c2
-      ? `Go for our ${c1.name} at ${spokenPrice(c1, 650)}, or a crisp ${c2.name} at ${spokenPrice(c2, 600)}.`
-      : c1
-        ? `Go for our ${c1.name} at ${spokenPrice(c1, 650)}.`
-        : 'Try our chilled Iced Spanish Latte or a crisp Iced Latte over ice.';
+    const reply = isUrdu
+      ? (c1 && c2
+          ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 650)} کی ہے، یا پھر ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 600)} میں ٹرائی کریں۔`
+          : c1
+            ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 650)} میں ضرور ٹرائی کریں۔`
+            : 'ہماری ٹھنڈی آئسڈ اسپینش لاٹے یا آئسڈ لاٹے بہت پسند کی جاتی ہے۔')
+      : (c1 && c2
+          ? `Go for our ${c1.name} at ${spokenPrice(c1, 650)}, or a crisp ${c2.name} at ${spokenPrice(c2, 600)}.`
+          : c1
+            ? `Go for our ${c1.name} at ${spokenPrice(c1, 650)}.`
+            : 'Try our chilled Iced Spanish Latte or a crisp Iced Latte over ice.');
     return {
       intent: 'recommendation',
       show_barista_pick: cards.length > 0,
+      replyLang,
       spoken_reply: reply,
       ui_cards: cards,
       pairing: null,
@@ -198,17 +265,24 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 4. Hot Coffee Recommendation
-  if (/^(recommend (a |me a )?hot coffee|hot coffee|something hot|warm coffee|garam coffee|espresso)$/.test(key)) {
+  if (/^(recommend (a |me a )?hot coffee|hot coffee|something hot|warm coffee|garam coffee|espresso|گرم کافی|کچھ گرم|ایسپریسو)$/.test(key)) {
     const cards = cardFromMenu(menuSummary, ['Flat White', 'Pistachio Latte']);
     const [c1, c2] = cards;
-    const reply = c1 && c2
-      ? `Try our silky ${c1.name} for ${spokenPrice(c1, 600)}, or our signature ${c2.name} at ${spokenPrice(c2, 720)}.`
-      : c1
-        ? `Try our silky ${c1.name} for ${spokenPrice(c1, 600)}.`
-        : 'Try our silky Flat White or our signature Pistachio Latte.';
+    const reply = isUrdu
+      ? (c1 && c2
+          ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 600)} کی ہے، یا پھر اسپیشل ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 720)} میں ٹرائی کریں۔`
+          : c1
+            ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 600)} میں ٹرائی کریں۔`
+            : 'ہماری فلیٹ وائٹ یا پستہ لاٹے بہت شاندار ہیں۔')
+      : (c1 && c2
+          ? `Try our silky ${c1.name} for ${spokenPrice(c1, 600)}, or our signature ${c2.name} at ${spokenPrice(c2, 720)}.`
+          : c1
+            ? `Try our silky ${c1.name} for ${spokenPrice(c1, 600)}.`
+            : 'Try our silky Flat White or our signature Pistachio Latte.');
     return {
       intent: 'recommendation',
       show_barista_pick: cards.length > 0,
+      replyLang,
       spoken_reply: reply,
       ui_cards: cards,
       pairing: null,
@@ -219,17 +293,24 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 5. Best Seller / Popular / Generic Recommend
-  if (/^(best seller|bestseller|what is your best seller|whats your best seller|popular|most popular|signature|recommend something|suggest something|what should i order)$/.test(key)) {
+  if (/^(best seller|bestseller|what is your best seller|whats your best seller|popular|most popular|signature|recommend something|suggest something|what should i order|سب سے اچھا کیا ہے|مشہور کیا ہے|کیا آرڈر کروں|کچھ اچھا بتاؤ)$/.test(key)) {
     const cards = cardFromMenu(menuSummary, ['Iced Spanish Latte', 'Signature Tonkotsu Ramen']);
     const [c1, c2] = cards;
-    const reply = c1 && c2
-      ? `Guests love our ${c1.name} at ${spokenPrice(c1, 650)} and ${c2.name} at ${spokenPrice(c2, 1250)}.`
-      : c1
-        ? `Guests love our ${c1.name} at ${spokenPrice(c1, 650)}.`
-        : 'Guests love our Iced Spanish Latte and Signature Tonkotsu Ramen.';
+    const reply = isUrdu
+      ? (c1 && c2
+          ? `ہمارے مہمان ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 650)} میں اور ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 1250)} میں بہت شوق سے منگواتے ہیں۔`
+          : c1
+            ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 650)} میں سب سے زیادہ پسند کی جاتی ہے۔`
+            : 'ہماری آئسڈ اسپینش لاٹے اور ٹونکوٹسو رامین سب سے زیادہ مشہور ہیں۔')
+      : (c1 && c2
+          ? `Guests love our ${c1.name} at ${spokenPrice(c1, 650)} and ${c2.name} at ${spokenPrice(c2, 1250)}.`
+          : c1
+            ? `Guests love our ${c1.name} at ${spokenPrice(c1, 650)}.`
+            : 'Guests love our Iced Spanish Latte and Signature Tonkotsu Ramen.');
     return {
       intent: 'recommendation',
       show_barista_pick: cards.length > 0,
+      replyLang,
       spoken_reply: reply,
       ui_cards: cards,
       pairing: null,
@@ -240,17 +321,24 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 6. Something Sweet / Dessert
-  if (/^(something sweet|dessert|desserts|sweet|bakery|pastry|cake|brownie|meetha)$/.test(key)) {
+  if (/^(something sweet|dessert|desserts|sweet|bakery|pastry|cake|brownie|meetha|میٹھا|کچھ میٹھا|کیک|براؤنی|بیکری)$/.test(key)) {
     const cards = cardFromMenu(menuSummary, ['Chocolate Fudge Brownie', 'Butter Croissant']);
     const [c1, c2] = cards;
-    const reply = c1 && c2
-      ? `Our warm ${c1.name} is ${spokenPrice(c1, 420)}, and our flaky ${c2.name} is ${spokenPrice(c2, 380)}.`
-      : c1
-        ? `Our warm ${c1.name} is ${spokenPrice(c1, 420)}.`
-        : 'Try our warm Chocolate Fudge Brownie or flaky Butter Croissant.';
+    const reply = isUrdu
+      ? (c1 && c2
+          ? `ہماری گرم ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 420)} کی ہے، اور تازہ ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 380)} کا ہے۔`
+          : c1
+            ? `ہماری گرم ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 420)} کی ہے۔`
+            : 'ہماری گرم چاکلیٹ فج براؤنی یا تازہ بٹر کرواساں ٹرائی کریں۔')
+      : (c1 && c2
+          ? `Our warm ${c1.name} is ${spokenPrice(c1, 420)}, and our flaky ${c2.name} is ${spokenPrice(c2, 380)}.`
+          : c1
+            ? `Our warm ${c1.name} is ${spokenPrice(c1, 420)}.`
+            : 'Try our warm Chocolate Fudge Brownie or flaky Butter Croissant.');
     return {
       intent: 'recommendation',
       show_barista_pick: cards.length > 0,
+      replyLang,
       spoken_reply: reply,
       ui_cards: cards,
       pairing: null,
@@ -261,17 +349,24 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 7. Hungry / Food / Ramen
-  if (/^(im hungry|i am hungry|hungry|food|something to eat|ramen|bhook lagi hai)$/.test(key)) {
+  if (/^(im hungry|i am hungry|hungry|food|something to eat|ramen|bhook lagi hai|بھوک لگی ہے|کھانا|کچھ کھانے کے لیے|رامین)$/.test(key)) {
     const cards = cardFromMenu(menuSummary, ['Signature Tonkotsu Ramen', 'Brew House Smash Burger']);
     const [c1, c2] = cards;
-    const reply = c1 && c2
-      ? `Our ${c1.name} is ${spokenPrice(c1, 1250)}, or grab the ${c2.name} at ${spokenPrice(c2, 950)}.`
-      : c1
-        ? `Our ${c1.name} is ${spokenPrice(c1, 1250)}.`
-        : 'Our Signature Tonkotsu Ramen and Brew House Smash Burger are kitchen favorites.';
+    const reply = isUrdu
+      ? (c1 && c2
+          ? `ہمارا ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 1250)} کا ہے، یا پھر ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 950)} میں لے لیں۔`
+          : c1
+            ? `ہمارا ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 1250)} میں بہت مزیدار ہے۔`
+            : 'ہمارا ٹونکوٹسو رامین اور اسمیش برگر کچن کے سب سے بہترین آئٹمز ہیں۔')
+      : (c1 && c2
+          ? `Our ${c1.name} is ${spokenPrice(c1, 1250)}, or grab the ${c2.name} at ${spokenPrice(c2, 950)}.`
+          : c1
+            ? `Our ${c1.name} is ${spokenPrice(c1, 1250)}.`
+            : 'Our Signature Tonkotsu Ramen and Brew House Smash Burger are kitchen favorites.');
     return {
       intent: 'recommendation',
       show_barista_pick: cards.length > 0,
+      replyLang,
       spoken_reply: reply,
       ui_cards: cards,
       pairing: null,
@@ -282,17 +377,24 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 8. Chai / Tea
-  if (/^(chai|tea|karak chai|i want tea|i want chai|chai pilao)$/.test(key)) {
+  if (/^(chai|tea|karak chai|i want tea|i want chai|chai pilao|چائے|کڑک چائے|چائے پلاؤ|چائے چاہیے)$/.test(key)) {
     const cards = cardFromMenu(menuSummary, ['Karak Chai', 'Kashmiri Pink Tea']);
     const [c1, c2] = cards;
-    const reply = c1 && c2
-      ? `Our slow-brewed ${c1.name} is ${spokenPrice(c1, 280)}, or try ${c2.name} for ${spokenPrice(c2, 350)}.`
-      : c1
-        ? `Our slow-brewed ${c1.name} is ${spokenPrice(c1, 280)}.`
-        : 'Our slow-brewed Karak Chai and Kashmiri Pink Tea are house favorites.';
+    const reply = isUrdu
+      ? (c1 && c2
+          ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 280)} کی ہے، یا پھر ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 350)} میں ٹرائی کریں۔`
+          : c1
+            ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 280)} کی ہے، بہت لاجواب بنتی ہے۔`
+            : 'ہماری کڑک چائے اور کشمیری گلابی چائے بہت شوق سے پی جاتی ہیں۔')
+      : (c1 && c2
+          ? `Our slow-brewed ${c1.name} is ${spokenPrice(c1, 280)}, or try ${c2.name} for ${spokenPrice(c2, 350)}.`
+          : c1
+            ? `Our slow-brewed ${c1.name} is ${spokenPrice(c1, 280)}.`
+            : 'Our slow-brewed Karak Chai and Kashmiri Pink Tea are house favorites.');
     return {
       intent: 'recommendation',
       show_barista_pick: cards.length > 0,
+      replyLang,
       spoken_reply: reply,
       ui_cards: cards,
       pairing: null,
@@ -303,12 +405,15 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 9. Menu Overview
-  if (/^(menu|show menu|what do you have|whats on the menu|full menu)$/.test(key)) {
+  if (/^(menu|show menu|what do you have|whats on the menu|full menu|مینو|مینو دکھاؤ|کیا کیا ہے)$/.test(key)) {
     const cards = cardFromMenu(menuSummary, ['Iced Spanish Latte', 'Butter Croissant']);
     return {
       intent: 'menu_question',
       show_barista_pick: false,
-      spoken_reply: 'We serve hot and iced specialty coffee, ramen, smash burgers, chai, and fresh bakery bakes.',
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'ہمارے پاس گرم اور ٹھنڈی اسپیشلٹی کافی، رامین، اسمیش برگر، کڑک چائے اور تازہ بیکری آئٹمز موجود ہیں۔'
+        : 'We serve hot and iced specialty coffee, ramen, smash burgers, chai, and fresh bakery bakes.',
       ui_cards: cards,
       pairing: null,
       addToCart: null,
@@ -318,11 +423,14 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 10. Wi-Fi
-  if (/^(wifi|wi fi|wifi password|wi fi password|internet|password)$/.test(key)) {
+  if (/^(wifi|wi fi|wifi password|wi fi password|internet|password|وائی فائی|وائی فائی پاسورڈ|پاسورڈ)$/.test(key)) {
     return {
       intent: 'menu_question',
       show_barista_pick: false,
-      spoken_reply: `Free Wi-Fi is ${wifiSsid}, password ${wifiPass}. Opening the QR card on your screen now.`,
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'میں نے فری وائی فائی کا کارڈ آپ کی اسکرین پر کھول دیا ہے، آپ ایک ٹیپ میں پاسورڈ کاپی کر سکتے ہیں۔'
+        : `Free Wi-Fi is ${wifiSsid}, password ${wifiPass}. Opening the QR card on your screen now.`,
       ui_cards: [],
       pairing: null,
       addToCart: null,
@@ -332,11 +440,14 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 11. Opening Hours
-  if (/^(hours|timings|opening hours|when do you close|when do you open)$/.test(key)) {
+  if (/^(hours|timings|opening hours|when do you close|when do you open|ٹائمنگ|کب کھلتا ہے|کب بند ہوتا ہے)$/.test(key)) {
     return {
       intent: 'menu_question',
       show_barista_pick: false,
-      spoken_reply: 'Brew House is open daily from 8 AM until 11:30 PM on MM Alam Road, Gulberg Three.',
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'بریو ہاؤس روزانہ صبح آٹھ بجے سے رات ساڑھے گیارہ بجے تک کھلا رہتا ہے۔'
+        : 'Brew House is open daily from 8 AM until 11:30 PM on MM Alam Road, Gulberg Three.',
       ui_cards: [],
       pairing: null,
       addToCart: null,
@@ -346,11 +457,14 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 12. Location
-  if (/^(location|address|where are you|where is brew house)$/.test(key)) {
+  if (/^(location|address|where are you|where is brew house|لوکیشن|ایڈریس|کہاں ہے)$/.test(key)) {
     return {
       intent: 'menu_question',
       show_barista_pick: false,
-      spoken_reply: 'You are at Brew House Cafe on MM Alam Road, Gulberg Three, Lahore.',
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'آپ اس وقت ایم ایم عالم روڈ، گلبرگ تھری لاہور میں بریو ہاؤس کیفے پر موجود ہیں۔'
+        : 'You are at Brew House Cafe on MM Alam Road, Gulberg Three, Lahore.',
       ui_cards: [],
       pairing: null,
       addToCart: null,
@@ -360,11 +474,14 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 13. Call Waiter
-  if (/^(call waiter|call a waiter|waiter|need waiter|waiter bulao)$/.test(key)) {
+  if (/^(call waiter|call a waiter|waiter|need waiter|waiter bulao|ویٹر|ویٹر بلاؤ|ویٹر کو بلاؤ)$/.test(key)) {
     return {
       intent: 'order',
       show_barista_pick: false,
-      spoken_reply: 'Done! I just alerted your table server, someone will be right with you.',
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'جی بالکل! میں نے آپ کی ٹیبل پر ویٹر کو بلا دیا ہے، وہ ابھی پہنچ رہے ہیں۔'
+        : 'Done! I just alerted your table server, someone will be right with you.',
       ui_cards: [],
       pairing: null,
       addToCart: null,
@@ -374,11 +491,14 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 14. Request Bill
-  if (/^(bill|request bill|get bill|check please|my bill|bring bill|bill le aao)$/.test(key)) {
+  if (/^(bill|request bill|get bill|check please|my bill|bring bill|bill le aao|بل|بل لے آؤ|بل منگوا دو)$/.test(key)) {
     return {
       intent: 'order',
       show_barista_pick: false,
-      spoken_reply: 'On it! I have requested your table bill from the cashier right away.',
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'جی ضرور! میں نے کیشیئر سے آپ کی ٹیبل کا بل منگوا دیا ہے۔'
+        : 'On it! I have requested your table bill from the cashier right away.',
       ui_cards: [],
       pairing: null,
       addToCart: null,
@@ -388,11 +508,14 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
   }
 
   // 15. Open Basket / Thanks
-  if (/^(basket|cart|open basket|open cart|my order|checkout)$/.test(key)) {
+  if (/^(basket|cart|open basket|open cart|my order|checkout|باسکٹ|باسکٹ دکھاؤ|میرا آرڈر)$/.test(key)) {
     return {
       intent: 'order',
       show_barista_pick: false,
-      spoken_reply: 'Opening your table basket now so you can review or send your order.',
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'میں نے آپ کی ٹیبل باسکٹ کھول دی ہے تاکہ آپ اپنا آرڈر چیک کر کے بھیج سکیں۔'
+        : 'Opening your table basket now so you can review or send your order.',
       ui_cards: [],
       pairing: null,
       addToCart: null,
@@ -401,11 +524,14 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}) {
     };
   }
 
-  if (/^(thanks|thank you|shukriya|jazakallah|bye|allah hafiz)$/.test(key)) {
+  if (/^(thanks|thank you|shukriya|jazakallah|bye|allah hafiz|شکریہ|جزاک اللہ|اللہ حافظ)$/.test(key)) {
     return {
       intent: 'small_talk',
       show_barista_pick: false,
-      spoken_reply: 'Always a pleasure! Tap me anytime if you want another round.',
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'آپ کا بہت شکریہ! جب بھی کچھ اور منگوانا ہو، بس مجھے ٹیپ کر دیجیے گا۔'
+        : 'Always a pleasure! Tap me anytime if you want another round.',
       ui_cards: [],
       pairing: null,
       addToCart: null,
@@ -476,16 +602,25 @@ function selectRelevantMenuItems(userMessage, safeMenu, limit = 12) {
   return scored.slice(0, limit).map((s) => s.item);
 }
 
-export function normalizeSpokenPrices(text) {
-  return String(text || '')
-    .replace(/\$\s*([\d,]+(?:\.\d{1,2})?)/g, (_, digits) => `${String(digits).replace(/,/g, '')} rupees`)
-    .replace(/(?:Rs\.?|PKR)\s*([\d,]+)/gi, (_, digits) => `${String(digits).replace(/,/g, '')} rupees`)
-    .replace(/\b(?:US\s+)?dollars?\b/gi, 'rupees')
+export function normalizeSpokenPrices(text, replyLang = 'en') {
+  const isUrdu = replyLang === 'ur' || URDU_SCRIPT_DETECT_RE.test(String(text || '').replace(/(?:السلام\s*عل[یي]کم|وعل[یي]کم\s*السلام|الحمد\s*لل[ہه])/g, ''));
+  const unit = isUrdu ? 'روپے' : 'rupees';
+  let out = String(text || '')
+    .replace(/\$\s*([\d,]+(?:\.\d{1,2})?)/g, (_, digits) => `${String(digits).replace(/,/g, '')} ${unit}`)
+    .replace(/(?:Rs\.?|PKR)\s*([\d,]+)/gi, (_, digits) => `${String(digits).replace(/,/g, '')} ${unit}`)
+    .replace(/\b(?:US\s+)?dollars?\b/gi, unit)
     .replace(/\*\*(.*?)\*\*/g, '$1')
     .replace(/\*(.*?)\*/g, '$1')
     .replace(/[`#_~]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+  if (isUrdu) {
+    out = out
+      .replace(/([\d,]+)\s*rupees?\b/gi, (_, digits) => `${String(digits).replace(/,/g, '')} روپے`)
+      .replace(/ك/g, 'ک')
+      .replace(/ي/g, 'ی');
+  }
+  return out;
 }
 
 function sanitizeHistory(rawHistory) {
@@ -540,12 +675,16 @@ function extractPartialSpokenReply(rawBuf) {
 
 function normalizeStructuredResponse(parsed, menuSummary = [], opts = {}) {
   const { profanityCount = 0, voiceLang = 'en-US', userText = '' } = opts;
+  const replyLang = detectReplyLang(userText, voiceLang);
 
   if (!parsed || typeof parsed !== 'object') {
     return {
       intent: 'unclear_audio',
       show_barista_pick: false,
-      spoken_reply: 'Sorry, the espresso steamer got loud for a second—mind saying that again?',
+      replyLang,
+      spoken_reply: replyLang === 'ur'
+        ? 'معذرت، آواز تھوڑی کم آئی—کیا آپ دوبارہ فرما دیں گے؟'
+        : 'Sorry, the espresso steamer got loud for a second—mind saying that again?',
       ui_cards: [],
       pairing: null,
       addToCart: null,
@@ -561,7 +700,7 @@ function normalizeStructuredResponse(parsed, menuSummary = [], opts = {}) {
 
   if (intent === 'abusive_or_profanity') {
     const abuseFallback = buildAbuseResponse({ profanityCount, voiceLang, userText });
-    const candidateReply = normalizeSpokenPrices(parsed.spoken_reply || parsed.reply || '');
+    const candidateReply = normalizeSpokenPrices(parsed.spoken_reply || parsed.reply || '', replyLang);
     const useCandidate =
       candidateReply.length >= 10
       && candidateReply.length <= 200
@@ -570,19 +709,24 @@ function normalizeStructuredResponse(parsed, menuSummary = [], opts = {}) {
 
     return {
       ...abuseFallback,
+      replyLang,
       spoken_reply: useCandidate ? candidateReply : abuseFallback.spoken_reply,
       skip_tts: abuseFallback.profanityCount >= 2 || parsed.skip_tts === true,
     };
   }
 
   const spoken_reply = normalizeSpokenPrices(
-    parsed.spoken_reply || parsed.reply || 'Hey! What kind of coffee or bite are you vibing with today?'
+    parsed.spoken_reply || parsed.reply || (replyLang === 'ur'
+      ? 'السلام علیکم! بتائیں آج کافی یا کھانے میں کیا لینا پسند کریں گے؟'
+      : 'Hey! What kind of coffee or bite are you vibing with today?'),
+    replyLang
   );
 
   if (NO_PICK_INTENTS.has(intent)) {
     return {
       intent,
       show_barista_pick: false,
+      replyLang,
       spoken_reply,
       ui_cards: [],
       pairing: null,
@@ -625,6 +769,7 @@ function normalizeStructuredResponse(parsed, menuSummary = [], opts = {}) {
   return {
     intent,
     show_barista_pick,
+    replyLang,
     spoken_reply,
     ui_cards: allowCards ? ui_cards : [],
     pairing: null,
@@ -634,18 +779,20 @@ function normalizeStructuredResponse(parsed, menuSummary = [], opts = {}) {
   };
 }
 
-const URDU_SCRIPT_DETECT_RE = /[\u0600-\u06FF]/;
-const ROMAN_URDU_DETECT_RE = /\b(?:tum|aap|yaar|bhai|bhaar|jao|karo|kya|kia|hai|hain|nahi|nai|mujhe|mera|meri|teri|tera|chahiye|batao|theek|kuch|mein|aur|thanda|thandi|garam|pilao|khana|bhook|thak|gaya|gayi|acha|achha|shukriya|salam|assalam|walaikum|kaise|kese|haal|scene|haan|hanji|bilkul|dafa|bakwas|chalo|abhi|bohat|bahut|lagta)\b/i;
+function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCount, basketTotal, profanityCount, latestUserText, voiceLang }) {
+  const replyLang = detectReplyLang(latestUserText, voiceLang);
+  const langRules = replyLang === 'ur'
+    ? [
+        'LANGUAGE (STRICT): Write spoken_reply ONLY in fluent, natural everyday Pakistani Urdu script (اردو) — NEVER write Roman Urdu (Latin letters for Urdu words sound broken in voice synthesis!).',
+        'Speak like a warm, polite Lahore cafe barista (e.g. "آپ ہماری آئسڈ اسپینش لاٹے ٹرائی کریں، 650 روپے کی ہے۔").',
+        'Write coffee/menu names cleanly in Urdu phonetic script inside spoken_reply (e.g. آئسڈ اسپینش لاٹے، فلیٹ وائٹ، کڑک چائے، ٹونکوٹسو رامین، بٹر کرواساں) while keeping exact English id & name in ui_cards and addToCart.',
+        'Use proper Urdu punctuation (، ۔ ؟) and write all prices as "<amount> روپے" (e.g. "650 روپے"). NEVER use $ or dollars.',
+      ].join('\n')
+    : [
+        'LANGUAGE (STRICT): Write spoken_reply in crisp, natural conversational English. Never repeat phrases from history.',
+        'All prices are in Pakistani Rupees (PKR). NEVER use $ or dollars. Always write spoken prices as "<amount> rupees" (e.g., "620 rupees").',
+      ].join('\n');
 
-function detectReplyLanguageDirective(userText) {
-  const raw = String(userText || '').trim();
-  if (URDU_SCRIPT_DETECT_RE.test(raw)) return 'natural spoken Pakistani Urdu script';
-  if (ROMAN_URDU_DETECT_RE.test(raw)) return 'casual Lahori Roman Urdu';
-  return 'crisp natural English';
-}
-
-function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCount, basketTotal, profanityCount, latestUserText }) {
-  const langDirective = detectReplyLanguageDirective(latestUserText);
   const menuBlock = filteredMenu.length > 0
     ? `MATCHING MENU ([id] Name | PKR | Category):\n${filteredMenu.map((m) => `[${m.id || m.name}] ${m.name} | ${m.price} | ${m.category}`).join('\n')}`
     : 'NO MENU ITEMS NEEDED FOR THIS TURN (return ui_cards: [] and show_barista_pick: false).';
@@ -656,9 +803,9 @@ function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCoun
 
   return [
     'You are Hasan, witty warm head barista at Brew House Cafe (MM Alam Rd, Lahore; open 8AM–11:30PM).',
-    `Wi-Fi: "${wifiSsid}" / "${wifiPass}". Basket: ${basketCount} items (${basketTotal} rupees).`,
-    `LANGUAGE: Reply in ${langDirective} matching the latest message. Never repeat phrases from history.`,
-    'VOICE & CURRENCY: spoken_reply MUST be 1–2 punchy sentences (~15–20 words max). All prices are in Pakistani Rupees (PKR). NEVER use $ or dollars. Always write spoken prices as "<amount> rupees" (e.g., "620 rupees").',
+    `Wi-Fi: "${wifiSsid}" / "${wifiPass}". Basket: ${basketCount} items (${basketTotal} PKR).`,
+    langRules,
+    'LENGTH: spoken_reply MUST be 1–2 short, natural spoken sentences (~15–22 words max).',
     abuseLine,
     menuBlock,
     'Return STRICT JSON ONLY with "spoken_reply" FIRST:',
@@ -798,7 +945,10 @@ export default async function handler(req, res) {
   const safeMenu = Array.isArray(menuSummary) ? menuSummary.slice(0, 120) : [];
   const cleanUserMessage = typeof message === 'string' ? message.trim().slice(0, 420) : '';
 
+  const replyLang = detectReplyLang(cleanUserMessage, voiceLang);
+
   const sendInstant = (payload) => {
+    const lang = payload.replyLang || replyLang;
     if (wantsSse) {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -806,12 +956,12 @@ export default async function handler(req, res) {
       res.setHeader('X-Accel-Buffering', 'no');
       res.flushHeaders?.();
       if (!payload.skip_tts && payload.spoken_reply) {
-        writeSseEvent(res, 'speech_chunk', { sentence: payload.spoken_reply, index: 0, done: true });
+        writeSseEvent(res, 'speech_chunk', { sentence: payload.spoken_reply, index: 0, done: true, lang });
       }
-      writeSseEvent(res, 'final', payload);
+      writeSseEvent(res, 'final', { ...payload, replyLang: lang });
       return res.end();
     }
-    return res.status(200).json(payload);
+    return res.status(200).json({ ...payload, replyLang: lang });
   };
 
   // 0. Extreme hate speech / severe slurs hard block
@@ -821,16 +971,16 @@ export default async function handler(req, res) {
   }
 
   // 1. Zero-Latency Top-15 Common Cafe Query Cache (~5ms!)
-  const commonHit = matchCommonCafeCache(cleanUserMessage, safeMenu, tableContext);
+  const commonHit = matchCommonCafeCache(cleanUserMessage, safeMenu, tableContext, voiceLang);
   if (commonHit) {
     return sendInstant({ fallback: false, engine: 'cache:common', cached: true, ...commonHit });
   }
 
-  // 2. Warm-isolate LRU cache for repeated standalone non-stateful queries (scoped by voiceLang)
+  // 2. Warm-isolate LRU cache for repeated standalone non-stateful queries (scoped by replyLang)
   const cleanHistory = sanitizeHistory(history);
   const isStatefulQuery = /\b(basket|cart|bag|order|bill|total|check|tab|wifi|wi-fi|password|table|my|mine|how much|kitna|hisab|mera|meri|add|remove)\b/i.test(cleanUserMessage);
   const cacheKey = cleanHistory.length <= 1 && !isStatefulQuery
-    ? `${String(voiceLang || 'en-US').trim().toLowerCase()}::${normalizeQueryKey(cleanUserMessage)}`
+    ? `${replyLang}::${normalizeQueryKey(cleanUserMessage)}`
     : '';
   if (cacheKey) {
     const lruHit = lruGet(cacheKey);
@@ -840,7 +990,7 @@ export default async function handler(req, res) {
   }
 
   if (!geminiKey && !openaiKey && !groqKey) {
-    return sendInstant({ fallback: true, reason: 'no_key', engine: 'local' });
+    return sendInstant({ fallback: true, reason: 'no_key', engine: 'local', replyLang });
   }
 
   const wifiSsid = tableContext.wifiSsid || 'BrewHouse_Guest_5G';
@@ -859,6 +1009,7 @@ export default async function handler(req, res) {
     basketTotal,
     profanityCount,
     latestUserText: cleanUserMessage,
+    voiceLang,
   });
 
   const canEarlyEmitSpeech = Number(profanityCount) < 2;
@@ -876,23 +1027,25 @@ export default async function handler(req, res) {
     ? (sentence, index, done) => {
         if (!isStiffSafetyRefusal(sentence) && !containsExtremeHateOrSlurs(sentence)) {
           emittedAnyChunk = true;
-          writeSseEvent(res, 'speech_chunk', { sentence, index, done });
+          writeSseEvent(res, 'speech_chunk', { sentence: normalizeSpokenPrices(sentence, replyLang), index, done, lang: replyLang });
         }
       }
     : null;
 
   const finishWith = (payload) => {
-    if (cacheKey && !payload.fallback && !payload.skip_tts && payload.intent !== 'abusive_or_profanity') {
-      lruSet(cacheKey, payload);
+    const lang = payload.replyLang || replyLang;
+    const outPayload = { ...payload, replyLang: lang };
+    if (cacheKey && !outPayload.fallback && !outPayload.skip_tts && outPayload.intent !== 'abusive_or_profanity') {
+      lruSet(cacheKey, outPayload);
     }
     if (wantsSse) {
-      if (!emittedAnyChunk && canEarlyEmitSpeech && !payload.skip_tts && !payload.fallback && payload.spoken_reply) {
-        writeSseEvent(res, 'speech_chunk', { sentence: payload.spoken_reply, index: 0, done: true });
+      if (!emittedAnyChunk && canEarlyEmitSpeech && !outPayload.skip_tts && !outPayload.fallback && outPayload.spoken_reply) {
+        writeSseEvent(res, 'speech_chunk', { sentence: outPayload.spoken_reply, index: 0, done: true, lang });
       }
-      writeSseEvent(res, 'final', payload);
+      writeSseEvent(res, 'final', outPayload);
       return res.end();
     }
-    return res.status(200).json(payload);
+    return res.status(200).json(outPayload);
   };
 
   try {
