@@ -1,13 +1,16 @@
-import { refineUrduForTts } from '../../lib/urduPhonetics.js';
+import { refineUrduForFishAudio } from '../../lib/urduPhonetics.js';
 
 /**
- * True Zero-Buffer Fish Audio Edge Streaming Route: GET /api/tts/stream?text=...&lang=...
+ * True Zero-Buffer Unified Fish Audio Edge Streaming Route: GET /api/tts/stream?text=...&lang=...
  * - Runs on Vercel Edge Runtime (`export const config = { runtime: 'edge' }`)
  * - Streams `new Response(fishRes.body, ...)` directly to the browser with ZERO server-side buffering
- * - NEVER sends Urdu text to an English Fish Audio voice clone (which distorts/tweaks Urdu words):
- *   when Urdu arrives without an explicit `FISH_URDU_VOICE_ID`, returns `422 useNodeTts: true` so
- *   the client plays native Pakistani `ur-PK-AsadNeural` via `/api/tts`.
- * - Handles Fish Audio `429` concurrency limits with 1 automatic 300ms backoff retry
+ * - Uses ONE identical Fish Audio voice & tone (`DEFAULT_FISH_VOICE_ID` / `FISH_AUDIO_VOICE_ID`)
+ *   across BOTH English AND Urdu so Hasan's voice never shifts character between languages.
+ * - For Urdu: applies `refineUrduForFishAudio()` (Pakistani Urdu number-to-words, clean loanwords,
+ *   standard unvocalized Nastaliq, native Urdu punctuation) plus stability-tuned generation params
+ *   (`chunk_length: 200`, `normalize: false`, `temperature: 0.45`, `top_p: 0.75`, `latency: 'balanced'`)
+ *   to eliminate tweaked/broken Urdu words while preserving the exact English Fish Audio tone.
+ * - Handles Fish Audio `429` concurrency limits with 1 automatic 300ms backoff retry.
  */
 
 export const config = {
@@ -27,7 +30,7 @@ function isUrduSpeechEdge(rawText, langParam = '') {
   const lang = String(langParam || '').trim().toLowerCase();
   if (lang.startsWith('ur')) return true;
   const strippedGreeting = String(rawText || '')
-    .replace(/(?:السلام\s*عل[یي]کم|وعل[یي]کم\s*السلام|الحمد\s*لل[ہه])/g, '')
+    .replace(/(?:السلامُ?\s*عل[یي]کم|وعل[یي]کمُ?\s*السلام|الحمدُ?\s*لل[ہه])/g, '')
     .trim();
   const urduMatches = strippedGreeting.match(URDU_CHAR_RE) || [];
   return urduMatches.length >= 4;
@@ -35,7 +38,7 @@ function isUrduSpeechEdge(rawText, langParam = '') {
 
 export function sanitizeForFishAudioEdge(raw, isUrdu = false) {
   if (isUrdu) {
-    return refineUrduForTts(raw);
+    return refineUrduForFishAudio(raw);
   }
 
   return String(raw || '')
@@ -62,8 +65,21 @@ export function sanitizeForFishAudioEdge(raw, isUrdu = false) {
     .trim();
 }
 
-function buildFishBody(text, referenceId, model) {
+export function buildFishBody(text, referenceId, model, isUrdu = false) {
   const isFreeTier = String(model || '').endsWith('-free');
+  if (isUrdu) {
+    return {
+      text,
+      reference_id: referenceId,
+      format: 'mp3',
+      mp3_bitrate: 64,
+      chunk_length: 200,
+      normalize: false,
+      temperature: 0.45,
+      top_p: 0.75,
+      latency: 'balanced',
+    };
+  }
   return {
     text,
     reference_id: referenceId,
@@ -75,7 +91,7 @@ function buildFishBody(text, referenceId, model) {
   };
 }
 
-async function fetchFishStreamWithRetry(text, apiKey, voiceId, model, signal) {
+async function fetchFishStreamWithRetry(text, apiKey, voiceId, model, signal, isUrdu = false) {
   const doCall = () =>
     fetch('https://api.fish.audio/v1/tts', {
       method: 'POST',
@@ -84,7 +100,7 @@ async function fetchFishStreamWithRetry(text, apiKey, voiceId, model, signal) {
         'Content-Type': 'application/json',
         model,
       },
-      body: JSON.stringify(buildFishBody(text, voiceId, model)),
+      body: JSON.stringify(buildFishBody(text, voiceId, model, isUrdu)),
       signal,
     });
 
@@ -121,9 +137,10 @@ export default async function handler(req) {
         warm: true,
         runtime: 'edge',
         streaming: true,
+        unifiedVoice: true,
         hasFishKey: Boolean(apiKey),
-        hasUrduFishVoice: Boolean(apiKey && urduVoiceId),
-        urduEngine: (apiKey && urduVoiceId) ? `fish-audio-${cachedWorkingFishModel || envModel}-ur` : 'ms-ur-PK-AsadNeural',
+        hasUrduFishVoice: Boolean(apiKey),
+        urduEngine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}-ur` : 'ms-ur-PK-AsadNeural',
         voiceId,
         engine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}` : 'edge-neural-fallback',
       }),
@@ -148,16 +165,6 @@ export default async function handler(req) {
   }
 
   const isUrdu = isUrduSpeechEdge(rawText, langParam);
-  if (isUrdu && !urduVoiceId) {
-    return new Response(
-      JSON.stringify({ error: 'Route Urdu speech to /api/tts for native ur-PK-AsadNeural voice', useNodeTts: true, lang: 'ur-PK' }),
-      {
-        status: 422,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-      }
-    );
-  }
-
   const prepared = sanitizeForFishAudioEdge(rawText, isUrdu);
   if (!prepared) {
     return new Response(JSON.stringify({ error: 'Empty text' }), {
@@ -173,14 +180,14 @@ export default async function handler(req) {
     });
   }
 
-  const activeVoiceId = isUrdu ? urduVoiceId : voiceId;
+  const activeVoiceId = (isUrdu && urduVoiceId) ? urduVoiceId : voiceId;
   const modelsToTry = Array.from(
-    new Set([cachedWorkingFishModel, envModel, 's3-pro', 's2.1-pro-free', 's3-pro-free'].filter(Boolean))
+    new Set([cachedWorkingFishModel, envModel, 's3-pro', 's2.1-pro-free', 's2-pro', 's3-pro-free'].filter(Boolean))
   );
 
   for (const model of modelsToTry) {
     try {
-      const fishRes = await fetchFishStreamWithRetry(prepared, apiKey, activeVoiceId, model, req.signal);
+      const fishRes = await fetchFishStreamWithRetry(prepared, apiKey, activeVoiceId, model, req.signal, isUrdu);
       if (fishRes.ok && fishRes.body) {
         cachedWorkingFishModel = model;
         const cacheHeader = prepared.length <= 180
