@@ -1021,7 +1021,8 @@ export function BaristaVoiceAgent({
     if (speakSessionRef.current !== sessionId) return;
 
     const langParam = isUrdu ? 'ur-PK' : 'en-US';
-    const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=2b123a-s3`;
+    const voiceTag = isUrdu ? 'ur-99b678' : '2b123a-s3';
+    const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=${voiceTag}`;
     const nodeUrl = nodeTtsAvailableRef.current
       ? `/api/tts?text=${encodeURIComponent(clean)}&lang=${langParam}`
       : '';

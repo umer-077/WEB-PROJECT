@@ -17,6 +17,7 @@ export const config = {
 };
 
 const DEFAULT_FISH_VOICE_ID = '2b123a520d8946839a339de6768508d9';
+const DEFAULT_FISH_URDU_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const URDU_CHAR_RE = /[\u0600-\u06FF]/g;
 
 let cachedWorkingFishModel = null;
@@ -136,7 +137,7 @@ export default async function handler(req) {
   const url = new URL(req.url);
   const apiKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY;
   const voiceId = process.env.FISH_AUDIO_VOICE_ID || process.env.FISH_VOICE_ID || DEFAULT_FISH_VOICE_ID;
-  const urduVoiceId = process.env.FISH_URDU_VOICE_ID || process.env.FISH_AUDIO_URDU_VOICE_ID || '';
+  const urduVoiceId = process.env.FISH_URDU_VOICE_ID || process.env.FISH_AUDIO_URDU_VOICE_ID || DEFAULT_FISH_URDU_VOICE_ID;
   const envModel = process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro';
 
   if (url.searchParams.get('warm') === '1' || url.searchParams.get('warm') === 'true') {
@@ -152,6 +153,7 @@ export default async function handler(req) {
         monotonicProsody: true,
         urduEngine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}-ur` : 'ms-ur-PK-AsadNeural',
         voiceId,
+        urduVoiceId,
         engine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}` : 'edge-neural-fallback',
       }),
       {

@@ -19,6 +19,7 @@ const EDGE_URDU_VOICE = 'ur-PK-AsadNeural';
 const EDGE_EN_PRIMARY = 'en-US-BrianMultilingualNeural';
 const EDGE_PROSODY = { rate: '-4%', pitch: 'default' };
 const DEFAULT_FISH_VOICE_ID = '2b123a520d8946839a339de6768508d9';
+const DEFAULT_FISH_URDU_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 let cachedWorkingFishModel = null;
 
 const URDU_CHAR_RE = /[\u0600-\u06FF]/g;
@@ -237,7 +238,7 @@ export default async function handler(req, res) {
 
   const fishKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY;
   const fishEnVoiceId = process.env.FISH_AUDIO_VOICE_ID || process.env.FISH_VOICE_ID || DEFAULT_FISH_VOICE_ID;
-  const fishUrduVoiceId = process.env.FISH_URDU_VOICE_ID || process.env.FISH_AUDIO_URDU_VOICE_ID || '';
+  const fishUrduVoiceId = process.env.FISH_URDU_VOICE_ID || process.env.FISH_AUDIO_URDU_VOICE_ID || DEFAULT_FISH_URDU_VOICE_ID;
   const preferredModel = cachedWorkingFishModel || process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro';
   const warm = req.method === 'GET' ? req.query?.warm : parsedBody?.warm;
 
@@ -253,6 +254,7 @@ export default async function handler(req, res) {
       monotonicProsody: true,
       urduEngine: fishKey ? `fish-audio-${preferredModel}-ur` : `ms-${EDGE_URDU_VOICE}`,
       voiceId: fishEnVoiceId,
+      urduVoiceId: fishUrduVoiceId,
       edgeVoices: {
         ur: EDGE_URDU_VOICE,
         en: EDGE_EN_PRIMARY,
