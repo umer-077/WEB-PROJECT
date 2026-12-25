@@ -8690,35 +8690,45 @@ html {
 
 
 /* ==========================================================================
-   HASAN HANGING CAFÉ BANNER (DROPS FROM TOP ATTACHED ABOVE THE 3D BARISTA)
+   HASAN EDITORIAL SPEECH BUBBLE (WARM IVORY BISTRO PILL ABOVE 3D BARISTA)
    ========================================================================== */
 .hb-hasan-banner {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-bottom: 10px;
+  gap: 6px;
+  margin-bottom: 12px;
   margin-right: 4px;
-  padding: 7px 8px 7px 10px;
-  border-radius: 12px;
-  background: #23140E;
-  color: #FBF4E8;
-  border: 2px solid #E0A443;
-  box-shadow: 0 5px 0 #140B08, 0 12px 26px rgba(20, 11, 8, 0.34);
+  padding: 8px 10px 8px 10px;
+  border-radius: 16px;
+  background: #FFFDF9;
+  color: #3B2117;
+  border: 1.5px solid rgba(59, 33, 23, 0.28);
+  box-shadow: 0 6px 20px rgba(59, 33, 23, 0.14), 0 2px 0 rgba(59, 33, 23, 0.22);
   z-index: 8;
   pointer-events: auto;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
 
-/* Crisp vertical hanger stem visually connecting the banner right down to Hasan */
+.hb-hasan-banner:hover {
+  transform: translateY(-2px);
+  border-color: #3B2117;
+  box-shadow: 0 10px 24px rgba(59, 33, 23, 0.18), 0 3px 0 #3B2117;
+}
+
+/* Soft speech-bubble tail pointing down toward Hasan */
 .hb-hasan-banner::after {
   content: '';
   position: absolute;
-  right: 84px;
-  bottom: -11px;
-  width: 2.5px;
-  height: 11px;
-  background: #E0A443;
-  border-radius: 2px;
+  right: 76px;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: #FFFDF9;
+  border-right: 1.5px solid rgba(59, 33, 23, 0.28);
+  border-bottom: 1.5px solid rgba(59, 33, 23, 0.28);
+  transform: rotate(45deg);
+  border-bottom-right-radius: 2px;
 }
 
 .hb-hasan-banner-btn {
@@ -8736,16 +8746,17 @@ html {
 }
 
 .hb-hasan-banner-mic {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
   background: #B83A2E;
   color: #FFFDF9;
-  border: 1.5px solid #E0A443;
+  border: 1.5px solid #3B2117;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 2px 0 rgba(59, 33, 23, 0.25);
 }
 
 .hb-hasan-banner-text {
@@ -8755,12 +8766,12 @@ html {
 }
 
 .hb-hasan-banner-kicker {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
+  font-family: var(--hb-font-body);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #E0A443;
+  color: #B83A2E;
   line-height: 1.15;
 }
 
@@ -8768,8 +8779,8 @@ html {
   font-family: var(--hb-font-body);
   font-size: 12.5px;
   font-weight: 700;
-  color: #FFFDF9;
-  line-height: 1.2;
+  color: #3B2117;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
@@ -8777,11 +8788,11 @@ html {
   appearance: none;
   border: 0;
   background: transparent;
-  color: rgba(251, 244, 232, 0.65);
+  color: rgba(59, 33, 23, 0.5);
   font-size: 15px;
   line-height: 1;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
@@ -8792,17 +8803,17 @@ html {
 }
 
 .hb-hasan-banner-close:hover {
-  background: rgba(251, 244, 232, 0.14);
-  color: #FFFDF9;
+  background: rgba(59, 33, 23, 0.08);
+  color: #3B2117;
 }
 
 @media (max-width: 768px) {
   .hb-hasan-banner {
-    padding: 6px 7px 6px 8px;
-    border-radius: 11px;
+    padding: 7px 8px;
+    border-radius: 14px;
   }
   .hb-hasan-banner::after {
-    right: 58px;
+    right: 54px;
   }
   .hb-hasan-banner-text strong {
     font-size: 11.5px;

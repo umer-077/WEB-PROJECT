@@ -1829,7 +1829,6 @@ export function Barista3DCanvas({
           role="button"
           tabIndex={0}
           aria-label="Drag to rotate Hasan 360 degrees or tap to talk to your 3D AI Barista"
-          title="Drag to spin 360° · Tap to talk to Hasan"
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
@@ -1843,7 +1842,6 @@ export function Barista3DCanvas({
           className="hb-hasan-avatar-fallback"
           onClick={() => onTap?.()}
           aria-label="Open Hasan AI Barista"
-          title="Tap to talk to Hasan"
         >
           <span className="hb-hasan-avatar-ring" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
