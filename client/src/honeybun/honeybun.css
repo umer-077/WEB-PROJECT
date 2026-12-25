@@ -10979,3 +10979,48 @@ html {
     width: 100%;
   }
 }
+
+/* Tactile Espresso & Brass Verified NFC Table Badge (on Cherry Greeting Card) */
+.hb-nfc-table-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px 7px 11px;
+  border-radius: 999px;
+  background: #24140E;
+  color: #FFFDF9;
+  border: 1.5px solid #E0A443;
+  box-shadow: 0 3px 0 rgba(20, 11, 8, 0.48);
+  font-size: 12.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.hb-nfc-table-chip-icon {
+  color: #E0A443;
+  flex-shrink: 0;
+}
+
+.hb-nfc-table-chip-num {
+  font-family: var(--hb-font-body);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #FFFDF9;
+}
+
+.hb-nfc-table-chip-meta {
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 253, 249, 0.24);
+  font-family: 'Spline Sans Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: #E8D9C4;
+}
+
+.hb-nfc-table-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #B5CF84;
+  box-shadow: 0 0 0 2px rgba(181, 207, 132, 0.24);
+  flex-shrink: 0;
+}

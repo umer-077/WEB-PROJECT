@@ -1285,21 +1285,17 @@ function MenuPage() {
                 {hasSelectedTable ? `Brewed fresh for Table ${paddedTable}` : 'Tap your table’s NFC card to order'}
               </h1>
               {hasSelectedTable && (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '7px 14px',
-                    borderRadius: 999,
-                    border: '1.5px solid rgba(251, 244, 232, 0.5)',
-                    background: 'rgba(251, 244, 232, 0.14)',
-                    color: '#FBF4E8',
-                    fontWeight: 800,
-                    fontSize: 13,
-                  }}
-                >
-                  <span>Table {paddedTable}{activeTableMeta ? ` · ${activeTableMeta.seats}-top` : ''} · NFC</span>
+                <span className="hb-nfc-table-chip" aria-label={`Verified NFC Table ${paddedTable}`}>
+                  <svg className="hb-nfc-table-chip-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 8.32a7.43 7.43 0 0 1 0 7.36" />
+                    <path d="M10 5.8a12.4 12.4 0 0 1 0 12.4" />
+                    <path d="M14.2 3.2a17.6 17.6 0 0 1 0 17.6" />
+                  </svg>
+                  <strong className="hb-nfc-table-chip-num">Table {paddedTable}</strong>
+                  {activeTableMeta && (
+                    <span className="hb-nfc-table-chip-meta">{activeTableMeta.seats}-top</span>
+                  )}
+                  <span className="hb-nfc-table-chip-dot" aria-hidden="true" />
                 </span>
               )}
             </div>
