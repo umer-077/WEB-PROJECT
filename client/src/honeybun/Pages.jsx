@@ -195,9 +195,8 @@ export function HoneybunCateringPage() {
         <div className="hb-container">
           <Reveal variant="text" className="hb-section-head">
             <div>
-              <span className="hb-label">Editable sample packages</span>
               <h2 className="hb-h2">Made for a crowd</h2>
-              <p className="hb-lead hb-muted">Boxed, labelled, and ready to set straight on the table.</p>
+              <p className="hb-lead hb-muted">Boxed, labelled, and ready to set straight on the table — customizable for any group size.</p>
             </div>
           </Reveal>
 
@@ -219,8 +218,7 @@ export function HoneybunCateringPage() {
           </div>
 
           <Reveal variant="text" className="hb-steps-band">
-            <span className="hb-label">How it works</span>
-            <h2 className="hb-h3">Three easy steps</h2>
+            <h2 className="hb-h3">How group orders work</h2>
             <ol className="hb-steps-grid">
               {[
                 {
@@ -257,7 +255,6 @@ export function HoneybunCateringPage() {
       <section id="quote" className="hb-band hb-band-cherry hb-section">
         <div className="hb-container hb-two-col hb-catering-form-grid">
           <Reveal variant="text" className="hb-story-copy">
-            <span className="hb-label hb-label-vanilla">Events &amp; office enquiry</span>
             <h2 className="hb-h2">Tell us about your event</h2>
             <p className="hb-lead">
               Office morning, studio launch, or weekend meetup — send over the rough numbers and we’ll put a spread together.
@@ -377,8 +374,7 @@ export function HoneybunVisitPage() {
             <Reveal variant="card" delay={0.06}>
               <SpringCard lift={-4}>
                 <article className="hb-card hb-info-card">
-                  <span className="hb-label">Opening hours</span>
-                  <h2 className="hb-h3">Regular hours</h2>
+                  <h2 className="hb-h3">Opening hours</h2>
                   <dl className="hb-hours-list">
                     {OPENING_HOURS.map((row) => (
                       <div className={`hb-hours-row ${row.dayIndex === todayIndex ? 'is-today' : ''}`} key={row.day}>
@@ -408,7 +404,6 @@ export function HoneybunVisitPage() {
               <Reveal variant="card" delay={0.15}>
                 <SpringCard lift={-4}>
                   <article className="hb-card hb-info-card">
-                    <span className="hb-label">Gulberg III, Lahore</span>
                     <h2 className="hb-h3">Getting here &amp; café perks</h2>
                     <ul className="hb-plain-list">
                       <li><strong>Address:</strong> {SITE_CONFIG.street}</li>
@@ -433,8 +428,7 @@ export function HoneybunVisitPage() {
               <Reveal variant="card" delay={0.24}>
                 <SpringCard lift={-4}>
                   <article className="hb-card hb-info-card">
-                    <span className="hb-label">Contact the counter</span>
-                    <h2 className="hb-h3">Say hello</h2>
+                    <h2 className="hb-h3">Contact the counter</h2>
                     <p>Best time to catch us on the phone is after the morning rush, between 10:30am and 2:00pm.</p>
                     <div className="hb-contact-links">
                       <a href={SITE_CONFIG.phoneHref}>Phone: {SITE_CONFIG.phoneDisplay}</a>
@@ -482,8 +476,7 @@ export function HoneybunLegalPage() {
         <div className="hb-container hb-legal-stack">
           <Reveal variant="card" delay={0.05}>
             <article id="privacy" className="hb-card hb-info-card">
-              <span className="hb-label">Privacy notice</span>
-              <h2 className="hb-h3">How we look after your details</h2>
+              <h2 className="hb-h3">Privacy — How we look after your details</h2>
               <p>
                 When you place an NFC/QR table order, reserve a seat, or send an event enquiry, we collect your name, phone number, and order notes solely to prepare your order and keep you updated. We never sell or pass your details to third-party marketers.
               </p>
@@ -495,7 +488,6 @@ export function HoneybunLegalPage() {
 
           <Reveal variant="card" delay={0.14}>
             <article id="terms" className="hb-card hb-info-card">
-              <span className="hb-label">Terms for orders</span>
               <h2 className="hb-h3">Table orders, reservations &amp; events</h2>
               <p>
                 Submitting an event enquiry sends a request to our café team — it does not charge your card online. In-café NFC/QR table orders are confirmed live with our baristas and subject to applicable Punjab Revenue Authority (PRA) GST (5% Card/Raast, 16% Cash).
@@ -508,8 +500,7 @@ export function HoneybunLegalPage() {
 
           <Reveal variant="card" delay={0.23}>
             <article id="allergens" className="hb-card hb-info-card">
-              <span className="hb-label">Allergy policy</span>
-              <h2 className="hb-h3">Our kitchen &amp; cross-contact</h2>
+              <h2 className="hb-h3">Allergens — Our kitchen &amp; cross-contact</h2>
               <p>
                 Brew House Cafe is an open neighbourhood espresso bar and bakehouse that handles <strong>wheat (gluten), milk, eggs, soya, sesame, peanuts, and tree nuts</strong> daily. While we offer oat, almond, and soy milks and label primary ingredients carefully, we cannot guarantee any item is completely free from trace allergens.
               </p>

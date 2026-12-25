@@ -75,11 +75,16 @@ export function HoneybunLayout({
 
   useEffect(() => {
     if (!drawerOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e) => {
       if (e.key === 'Escape') setDrawerOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [drawerOpen]);
 
   return (
@@ -92,6 +97,7 @@ export function HoneybunLayout({
         <div className="hb-header-wide hb-header-inner">
           <nav className="hb-nav-left" aria-label="Primary navigation">
             <NavLink end className={({ isActive }) => `hb-nav-link ${isActive ? 'active' : ''}`} to="/">Home</NavLink>
+            <NavLink className={({ isActive }) => `hb-nav-link ${isActive ? 'active' : ''}`} to="/menu">Menu</NavLink>
             <NavLink className={({ isActive }) => `hb-nav-link ${isActive ? 'active' : ''}`} to="/table">Order</NavLink>
             <NavLink className={({ isActive }) => `hb-nav-link ${isActive ? 'active' : ''}`} to="/visit">Visit</NavLink>
             <NavLink className={({ isActive }) => `hb-nav-link ${isActive ? 'active' : ''}`} to="/reserve">Reserve</NavLink>
@@ -225,7 +231,7 @@ export function HoneybunLayout({
                     </span>
                   </Link>
 
-                  <Link to="/" className="hb-qj-card" onClick={() => setDrawerOpen(false)}>
+                  <Link to="/menu" className="hb-qj-card" onClick={() => setDrawerOpen(false)}>
                     <span className="hb-qj-icon-box" aria-hidden="true">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M10 2v2" />
@@ -235,8 +241,28 @@ export function HoneybunLayout({
                       </svg>
                     </span>
                     <span className="hb-qj-card-copy">
-                      <strong className="hb-qj-card-title" style={{ display: 'block' }}>Brew House Home</strong>
-                      <span className="hb-qj-card-sub" style={{ display: 'block' }}>Main café website &amp; specials</span>
+                      <strong className="hb-qj-card-title" style={{ display: 'block' }}>Full Café Menu</strong>
+                      <span className="hb-qj-card-sub" style={{ display: 'block' }}>Coffee, ramen, pastries &amp; PKR prices</span>
+                    </span>
+                    <span className="hb-qj-arrow-chip" aria-hidden="true">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5 12h14" />
+                        <path d="m12 5 7 7-7 7" />
+                      </svg>
+                    </span>
+                  </Link>
+
+                  <Link to="/catering" className="hb-qj-card" onClick={() => setDrawerOpen(false)}>
+                    <span className="hb-qj-icon-box" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                        <path d="m3.3 7 8.7 5 8.7-5" />
+                        <path d="M12 22V12" />
+                      </svg>
+                    </span>
+                    <span className="hb-qj-card-copy">
+                      <strong className="hb-qj-card-title" style={{ display: 'block' }}>Events &amp; Office Coffee</strong>
+                      <span className="hb-qj-card-sub" style={{ display: 'block' }}>Coffee flasks, crates &amp; group boxes</span>
                     </span>
                     <span className="hb-qj-arrow-chip" aria-hidden="true">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
@@ -275,7 +301,7 @@ export function HoneybunLayout({
                     {[
                       { name: 'Iced Latte', src: '/images/card-iced-latte.jpg' },
                       { name: 'Flat White', src: '/images/card-flat-white.jpg' },
-                      { name: 'Signature Tonkotsu Ramen', label: 'Tonkotsu Ramen', src: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=80' },
+                      { name: 'Vienna Coffee', src: '/images/card-vienna.jpg' },
                     ].map((sig) => (
                       <Link
                         key={sig.name}
@@ -321,8 +347,11 @@ export function HoneybunLayout({
             <Reveal variant="text" delay={0.11} className="hb-footer-col">
               <h3>Explore</h3>
               <Link to="/">Home</Link>
+              <Link to="/menu">Full Menu</Link>
+              <Link to="/catering">Events &amp; Catering</Link>
               <Link to="/visit">Visit Us</Link>
               <Link to="/reserve">Reserve a Table</Link>
+              <Link to="/legal">Privacy &amp; Allergens</Link>
             </Reveal>
             <Reveal variant="text" delay={0.18} className="hb-footer-col">
               <h3>Say hello</h3>

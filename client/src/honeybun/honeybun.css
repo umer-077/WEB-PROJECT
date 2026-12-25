@@ -10,7 +10,7 @@
   --hb-oatmeal: #f2e6d3;
   --hb-chocolate: #3b2117;
   --hb-cocoa: #56362a;
-  --hb-muted: #7a5848;
+  --hb-muted: #684839;
   --hb-rule: #e2d2bc;
   --hb-pistachio: #b5cf84;
   --hb-cherry: #b83a2e;
@@ -32,6 +32,18 @@
   font-size: 16px;
   line-height: 1.55;
   overflow-x: clip;
+  accent-color: var(--hb-cherry);
+}
+
+.hb-root ::selection {
+  background: var(--hb-pistachio);
+  color: var(--hb-chocolate);
+}
+
+.hb-band-cherry ::selection,
+.hb-header ::selection {
+  background: var(--hb-vanilla);
+  color: var(--hb-cherry);
 }
 
 .hb-root *:focus-visible {
@@ -106,6 +118,7 @@
   font-size: 128px;
   line-height: 0.94;
   letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .hb-h2 {
@@ -115,6 +128,7 @@
   font-size: 72px;
   line-height: 1.0;
   letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 
 .hb-h3 {
@@ -123,6 +137,7 @@
   font-weight: 400;
   font-size: 32px;
   line-height: 1.12;
+  text-wrap: balance;
 }
 
 .hb-h4 {
@@ -10683,5 +10698,102 @@ html {
     padding: 16px 15px 12px !important;
     background: #FBF4E8 !important;
     border-bottom: 2px dashed rgba(59, 33, 23, 0.25) !important;
+  }
+}
+
+/* ==========================================================================
+   END-USER UX POLISH — HERO DOTS, SHOWCASE LINKS, TABULAR FIGURES & MOTION
+   ========================================================================== */
+
+.hb-hero-dots {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(59, 33, 23, 0.72);
+  border: 1.5px solid rgba(251, 244, 232, 0.35);
+}
+
+.hb-hero-dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--hb-vanilla);
+  background: rgba(251, 244, 232, 0.35);
+  cursor: pointer;
+  transition: width 0.22s ease, background-color 0.22s ease;
+}
+
+.hb-hero-dot:hover {
+  background: rgba(251, 244, 232, 0.75);
+}
+
+.hb-hero-dot.is-active {
+  width: 24px;
+  background: var(--hb-pistachio);
+  border-color: var(--hb-pistachio);
+}
+
+.hb-showcase-link {
+  display: block;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+
+.hb-showcase-card-copy {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.hb-showcase-card-copy .hb-h4 {
+  margin: 0;
+}
+
+.hb-showcase-card-note {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--hb-muted);
+  line-height: 1.45;
+}
+
+.hb-framed-photo {
+  border-radius: 28px;
+  overflow: hidden;
+  border: 2.5px solid var(--hb-chocolate);
+  box-shadow: 6px 6px 0 var(--hb-chocolate);
+}
+
+.hb-framed-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}
+
+.hb-price-pill-cherry,
+.hb-hours-time,
+.hb-hours-row dd {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .hb-sticker,
+  .hb-btn,
+  .hb-hero-dot {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
   }
 }

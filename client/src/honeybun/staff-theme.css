@@ -55,6 +55,16 @@
   cursor: default;
 }
 
+.bhpos-root :focus-visible {
+  outline: 3px solid var(--pos-brass);
+  outline-offset: 2px;
+}
+
+.bhpos-root {
+  scrollbar-color: rgba(30, 18, 13, 0.35) var(--pos-linen);
+  scrollbar-width: thin;
+}
+
 /* ---------- Signature Editorial Grid Backdrops ---------- */
 
 .bhpos-terracotta-grid {
@@ -3150,5 +3160,51 @@
   .bhpos-root .bhpos-table td {
     padding: 9px 10px;
     font-size: 12px;
+  }
+}
+
+/* ==========================================================================
+   80MM THERMAL RECEIPT & LEDGER PRINT STYLES (STRICTLY SCOPED .bhpos-*)
+   ========================================================================== */
+@media print {
+  @page {
+    margin: 6mm;
+  }
+
+  .bhpos-root {
+    background: #ffffff !important;
+    color: #000000 !important;
+    min-height: auto !important;
+  }
+
+  .bhpos-root .bhpos-terracotta-grid,
+  .bhpos-root .bhpos-bistro-grid,
+  .bhpos-root .bhpos-bistro-grid-fine {
+    background: #ffffff !important;
+    background-image: none !important;
+  }
+
+  .bhpos-root .bhpos-topbar,
+  .bhpos-root .bhpos-nav-tabs,
+  .bhpos-root .bhpos-filter-group,
+  .bhpos-root button {
+    display: none !important;
+  }
+
+  .bhpos-root .bhpos-panel,
+  .bhpos-root .bhpos-panel-dark,
+  .bhpos-root .bhpos-table-wrap {
+    box-shadow: none !important;
+    border: 1px solid #000000 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    break-inside: avoid;
+  }
+
+  .bhpos-root .bhpos-table th,
+  .bhpos-root .bhpos-table td {
+    color: #000000 !important;
+    border-color: #000000 !important;
+    font-variant-numeric: tabular-nums;
   }
 }

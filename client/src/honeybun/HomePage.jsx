@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   GALLERY_TABS,
@@ -53,18 +54,20 @@ const THEME_SHOWCASE = [
 
 export function HoneybunHomePage() {
   const [heroSlide, setHeroSlide] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
   const [visitPhotoIdx, setVisitPhotoIdx] = useState(0);
   const status = getLiveOpenStatus();
   const todayIndex = new Date().getDay();
 
-  // Smooth auto-cycling hero slideshow — pauses cleanly when browser tab is hidden
+  // Smooth auto-cycling hero slideshow — pauses cleanly on hover/focus or hidden tab
   useEffect(() => {
+    if (heroPaused) return undefined;
     const id = window.setInterval(() => {
       if (document.hidden) return;
       setHeroSlide((i) => (i + 1) % HERO_SLIDES.length);
-    }, 3800);
+    }, 4200);
     return () => window.clearInterval(id);
-  }, []);
+  }, [heroPaused]);
 
   return (
     <HoneybunLayout
@@ -95,7 +98,13 @@ export function HoneybunHomePage() {
             </DoodleButton>
           </HeroEntrance>
 
-          <div className="hb-hero-photo-wrap">
+          <div
+            className="hb-hero-photo-wrap"
+            onMouseEnter={() => setHeroPaused(true)}
+            onMouseLeave={() => setHeroPaused(false)}
+            onFocus={() => setHeroPaused(true)}
+            onBlur={() => setHeroPaused(false)}
+          >
             <HeroEntrance role="photo">
               <ScrollParallaxFrame>
                 <div className="hb-hero-photo-frame">
@@ -117,6 +126,19 @@ export function HoneybunHomePage() {
                       style={{ zIndex: heroSlide === idx ? 2 : 1 }}
                     />
                   ))}
+                  <div className="hb-hero-dots" role="tablist" aria-label="Café gallery slides">
+                    {HERO_SLIDES.map((slide, idx) => (
+                      <button
+                        key={slide.src}
+                        type="button"
+                        role="tab"
+                        aria-selected={heroSlide === idx}
+                        aria-label={`Show photo ${idx + 1} of ${HERO_SLIDES.length}`}
+                        className={`hb-hero-dot ${heroSlide === idx ? 'is-active' : ''}`}
+                        onClick={() => setHeroSlide(idx)}
+                      />
+                    ))}
+                  </div>
                 </div>
               </ScrollParallaxFrame>
             </HeroEntrance>
@@ -155,25 +177,30 @@ export function HoneybunHomePage() {
                 Four house pours that capture the Brew House character — roasted light-to-medium, steamed silky, and served in a calm, welcoming room.
               </p>
             </div>
+            <DoodleButton shape="ticket" tone="cherry" compact to="/menu">
+              Explore full menu →
+            </DoodleButton>
           </Reveal>
 
           <div className="hb-picks-grid hb-home-showcase-grid">
             {THEME_SHOWCASE.map((item, idx) => (
               <Reveal variant="card" delay={0.05 + idx * 0.08} key={item.id} className="hb-pick-cell">
-                <motion.article
-                  className="hb-card hb-pick-card"
-                  whileHover={{ y: -6 }}
-                  transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-                  style={{ height: '100%', cursor: 'default' }}
-                >
-                  <div className="hb-pick-photo">
-                    <img src={item.image} alt={`${item.name} crafted at Brew House Cafe`} loading="lazy" />
-                  </div>
-                  <div className="hb-pick-footer-bar" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
-                    <h3 className="hb-h4" style={{ margin: 0 }}>{item.name}</h3>
-                    <p style={{ margin: 0, fontSize: 13.5, color: 'var(--hb-muted)', lineHeight: 1.45 }}>{item.note}</p>
-                  </div>
-                </motion.article>
+                <Link to="/menu" className="hb-showcase-link">
+                  <motion.article
+                    className="hb-card hb-pick-card"
+                    whileHover={{ y: -6 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 22 }}
+                    style={{ height: '100%' }}
+                  >
+                    <div className="hb-pick-photo">
+                      <img src={item.image} alt={`${item.name} crafted at Brew House Cafe`} loading="lazy" />
+                    </div>
+                    <div className="hb-pick-footer-bar hb-showcase-card-copy">
+                      <h3 className="hb-h4">{item.name}</h3>
+                      <p className="hb-showcase-card-note">{item.note}</p>
+                    </div>
+                  </motion.article>
+                </Link>
                 {item.sticker && (
                   <Reveal variant="sticker" delay={0.28 + idx * 0.06} className="hb-first-card-burst">
                     <StickerBadge shape="burst" tone="pistachio" size="sm">
@@ -194,12 +221,11 @@ export function HoneybunHomePage() {
       <section className="hb-band hb-band-cherry hb-section" aria-label="About Brew House Cafe">
         <div className="hb-container hb-two-col hb-story-grid">
           <Reveal variant="photo" delay={0} className="hb-compare-card">
-            <div className="hb-framed-photo" style={{ borderRadius: 28, overflow: 'hidden', border: '2.5px solid #3B2117', boxShadow: '6px 6px 0 #3B2117' }}>
+            <div className="hb-framed-photo">
               <img
                 src={PHOTOS.storyNow}
                 alt="Freshly brewed specialty coffee and calm wooden interior at Brew House Cafe"
                 loading="lazy"
-                style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover' }}
               />
             </div>
           </Reveal>
@@ -281,6 +307,14 @@ export function HoneybunHomePage() {
             <div className="hb-visit-actions">
               <DoodleButton shape="ticket" tone="cherry" compact to="/visit">
                 Full visit details →
+              </DoodleButton>
+              <DoodleButton
+                shape="cloud"
+                tone="vanilla"
+                compact
+                href="https://www.google.com/maps/search/?api=1&query=MM+Alam+Road+Gulberg+III+Lahore"
+              >
+                Directions
               </DoodleButton>
               <DoodleButton shape="cloud" tone="vanilla" compact href={SITE_CONFIG.phoneHref}>
                 Call us
