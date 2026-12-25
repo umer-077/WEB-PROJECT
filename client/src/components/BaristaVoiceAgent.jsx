@@ -6,7 +6,7 @@ import { resolveFavoritePhoto } from '../lib/coffeeImages.js';
 import { GREETING_LINE, parseNaturalIntent, runBaristaBrain } from '../lib/baristaBrain.js';
 import { Barista3DCanvas } from './Barista3DCanvas.jsx';
 
-const HASAN_GREETING_AUDIO_URL = '/audio/hasan-greeting.mp3';
+const HASAN_GREETING_AUDIO_URL = '/audio/hasan-greeting.mp3?v=3';
 // Snappy 800ms silence debounce after latest speech transcript -> eliminates 2s+ dead mic pause!
 const SPEECH_PAUSE_COMMIT_MS = 800;
 
@@ -298,6 +298,115 @@ function playWalkStepSfx(isLeft = true) {
 }
 
 const URDU_CHAR_DETECT_RE = /[\u0600-\u06FF]/g;
+const DEVANAGARI_DETECT_RE = /[\u0900-\u097F]/;
+
+// Converts stray Hindi Devanagari words that Android Chrome Web Speech API injects
+// when a user speaks Urdu while the mic language is set to EN (e.g. "kya हाल-चाल hai" -> "kya haal-chaal hai").
+const COMMON_DEVANAGARI_TO_ROMAN_URDU = [
+  [/हाल[\s-]*चाल/g, 'haal-chaal'],
+  [/हाल/g, 'haal'],
+  [/चाल/g, 'chaal'],
+  [/कैसे/g, 'kaise'],
+  [/कैसा/g, 'kaisa'],
+  [/कैसी/g, 'kaisi'],
+  [/क्या/g, 'kya'],
+  [/और/g, 'aur'],
+  [/सुनाओ/g, 'sunao'],
+  [/बताओ/g, 'batao'],
+  [/बताइए/g, 'bataiye'],
+  [/ठीक/g, 'theek'],
+  [/अच्छा/g, 'achha'],
+  [/शुक्रिया/g, 'shukriya'],
+  [/सलाम/g, 'salam'],
+  [/मुझे/g, 'mujhe'],
+  [/चाहिए/g, 'chahiye'],
+  [/कॉफी|कॉफ़ी/g, 'coffee'],
+  [/कैफे|कैफ़े/g, 'cafe'],
+  [/चाय/g, 'chai'],
+  [/ठंडी/g, 'thandi'],
+  [/ठंडा/g, 'thanda'],
+  [/गर्म|गरम/g, 'garam'],
+  [/खाना/g, 'khana'],
+  [/भूख/g, 'bhook'],
+  [/मीठा/g, 'meetha'],
+  [/मेनू/g, 'menu'],
+  [/बिल/g, 'bill'],
+  [/हैं/g, 'hain'],
+  [/है/g, 'hai'],
+  [/हो/g, 'ho'],
+  [/हूँ|हूं/g, 'hoon'],
+  [/नहीं/g, 'nahi'],
+  [/हाँ|हां/g, 'haan'],
+  [/कुछ/g, 'kuch'],
+  [/मेरा/g, 'mera'],
+  [/मेरी/g, 'meri'],
+  [/आप/g, 'aap'],
+  [/तुम/g, 'tum'],
+  [/यार/g, 'yaar'],
+  [/भाई/g, 'bhai'],
+];
+
+const DEV_VOWELS = {
+  'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo',
+  'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऋ': 'ri',
+};
+const DEV_MATRAS = {
+  'ा': 'a', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo',
+  'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ं': 'n', 'ँ': 'n', 'ः': 'h', '्': '',
+};
+const DEV_CONSONANTS = {
+  'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n',
+  'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n',
+  'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n',
+  'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+  'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm',
+  'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'w',
+  'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h',
+  'क़': 'q', 'ख़': 'kh', 'ग़': 'gh', 'ज़': 'z', 'ड़': 'r', 'ढ़': 'rh', 'फ़': 'f',
+};
+
+function cleanSpeechTranscript(raw) {
+  let out = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!out || !DEVANAGARI_DETECT_RE.test(out)) return out;
+  for (const [re, rep] of COMMON_DEVANAGARI_TO_ROMAN_URDU) {
+    out = out.replace(re, rep);
+  }
+  if (!DEVANAGARI_DETECT_RE.test(out)) return out.replace(/\s+/g, ' ').trim();
+  let res = '';
+  for (let i = 0; i < out.length; i += 1) {
+    const pair = out.slice(i, i + 2);
+    const ch = out[i];
+    if (DEV_CONSONANTS[pair]) {
+      const next = out[i + 2];
+      res += DEV_CONSONANTS[pair];
+      if (next && DEV_MATRAS[next] !== undefined) {
+        res += DEV_MATRAS[next];
+        i += 2;
+      } else {
+        if (next && DEVANAGARI_DETECT_RE.test(next)) res += 'a';
+        i += 1;
+      }
+    } else if (DEV_CONSONANTS[ch]) {
+      const next = out[i + 1];
+      res += DEV_CONSONANTS[ch];
+      if (next && DEV_MATRAS[next] !== undefined) {
+        res += DEV_MATRAS[next];
+        i += 1;
+      } else if (next && DEVANAGARI_DETECT_RE.test(next)) {
+        res += 'a';
+      }
+    } else if (DEV_VOWELS[ch]) {
+      res += DEV_VOWELS[ch];
+    } else if (DEV_MATRAS[ch] !== undefined) {
+      res += DEV_MATRAS[ch];
+    } else if (ch === '़') {
+      // ignore stray nukta
+    } else {
+      res += ch;
+    }
+  }
+  return res.replace(/\s+/g, ' ').trim();
+}
 
 function isUrduSpeechText(rawText, langHint = '') {
   const hint = String(langHint || '').trim().toLowerCase();
@@ -456,6 +565,7 @@ export function BaristaVoiceAgent({
   const ttsStreamAvailableRef = useRef(false);
   const ttsUrduFishAvailableRef = useRef(false);
   const nodeTtsAvailableRef = useRef(false);
+  const useUnifiedNodeTtsRef = useRef(false);
   const ttsFallbackNotifiedRef = useRef(false);
   const llmAvailableRef = useRef(true);
   const micPermittedRef = useRef(false);
@@ -588,8 +698,12 @@ export function BaristaVoiceAgent({
             ttsUrduFishAvailableRef.current = false;
           } else if (info?.ok) {
             ttsStreamAvailableRef.current = true;
-            // Use the exact same Fish Audio character voice across both English & Urdu so tone never jumps!
-            ttsUrduFishAvailableRef.current = Boolean(info.hasUrduFishVoice ?? info.hasFishKey);
+            // Use the exact same Fish Audio voice & calm tone across BOTH English and Urdu!
+            ttsUrduFishAvailableRef.current = info.hasUrduFishVoice !== false;
+            if (!ttsFallbackNotifiedRef.current) {
+              ttsFallbackNotifiedRef.current = true;
+              console.info(`[Hasan Voice] Unified Fish Audio tone active (${info.engine || 'fish-audio'}) across English & Urdu.`);
+            }
           }
         })
         .catch(() => { ttsStreamAvailableRef.current = false; });
@@ -598,9 +712,10 @@ export function BaristaVoiceAgent({
         .then((info) => {
           if (info?.ok) {
             nodeTtsAvailableRef.current = true;
-            if (!ttsFallbackNotifiedRef.current && !info.hasFishKey) {
+            useUnifiedNodeTtsRef.current = Boolean(info.useUnifiedNodeTts);
+            if (!ttsFallbackNotifiedRef.current && info.useUnifiedNodeTts) {
               ttsFallbackNotifiedRef.current = true;
-              console.info('[Hasan Voice] Using native bilingual neural TTS (ur-PK-AsadNeural + en-US-GuyNeural).');
+              console.info(`[Hasan Voice] Fallback neural voice active (${info.primaryVoice || 'ms-neural'}).`);
             }
           }
         })
@@ -796,8 +911,8 @@ export function BaristaVoiceAgent({
         const bestVoice = pickBestMaleBrowserVoice(voices, urduFlag);
         if (bestVoice) utter.voice = bestVoice;
         utter.lang = urduFlag ? (bestVoice?.lang || 'ur-PK') : (bestVoice?.lang || 'en-US');
-        utter.rate = urduFlag ? 0.98 : 1.02;
-        utter.pitch = urduFlag ? 0.96 : 0.94;
+        utter.rate = 0.98;
+        utter.pitch = 0.96;
         setVoiceEngineTag(urduFlag ? 'Browser Urdu' : 'Browser Voice');
         let t = 0;
         utter.onstart = () => {
@@ -835,7 +950,7 @@ export function BaristaVoiceAgent({
         playMaleBrowserFallback(fallbackText, isUrdu);
         return;
       }
-      setVoiceEngineTag(isUrdu ? 'Urdu Neural' : (src.includes('/api/tts/stream') ? 'Fish Audio' : 'Neural Voice'));
+      setVoiceEngineTag(src.includes('/api/tts/stream') ? 'Fish Audio' : (isUrdu ? 'Urdu Neural' : 'Neural Voice'));
 
       let started = false;
 
@@ -863,7 +978,7 @@ export function BaristaVoiceAgent({
         }
         if (isStatic && fallbackText) {
           const liveUrl = ttsStreamAvailableRef.current
-            ? `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&lang=en-US&v=64k`
+            ? `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&lang=en-US&v=2b123a-s3`
             : (nodeTtsAvailableRef.current ? `/api/tts?text=${encodeURIComponent(fallbackText)}&lang=en-US` : '');
           if (liveUrl) {
             audioQueueRef.current.unshift({ src: liveUrl, fallbackUrl: '', fallbackText, isStatic: false, isUrdu: false });
@@ -895,8 +1010,10 @@ export function BaristaVoiceAgent({
     }
   }, [flushPendingReveal, getSharedAudioElement, setVoiceLevel, startAudioLipSync, stopLipSync]);
 
-  // Enqueues the full reply as ONE continuous Fish Audio call (same voice & accent across Urdu + English)
-  // so pitch/tone stays smooth and monotonic from start to finish (zero inter-sentence seams).
+  // Enqueues a bilingual reply using ONE unified Fish Audio voice & calm monotonic tone across BOTH English & Urdu:
+  // - Primary: `/api/tts/stream` (Fish Audio bilingual voice `2b123a520d8946839a339de6768508d9`) for BOTH
+  //   English and Urdu so pitch/tone stays smooth and consistent across languages.
+  // - Failover: `/api/tts` (Fish Audio Node stream -> Edge Neural -> Google TTS), then browser speech.
   const enqueueSpeechChunk = useCallback((sentence, sessionId, afterAction = 'idle', langHint = '') => {
     const isUrdu = isUrduSpeechText(sentence, langHint);
     const clean = sanitizeForSpeech(sentence, isUrdu);
@@ -904,10 +1021,10 @@ export function BaristaVoiceAgent({
     if (speakSessionRef.current !== sessionId) return;
 
     const langParam = isUrdu ? 'ur-PK' : 'en-US';
+    const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=2b123a-s3`;
     const nodeUrl = nodeTtsAvailableRef.current
       ? `/api/tts?text=${encodeURIComponent(clean)}&lang=${langParam}`
       : '';
-    const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=mono1`;
 
     let primarySrc = '';
     let fallbackUrl = '';
@@ -925,18 +1042,32 @@ export function BaristaVoiceAgent({
     }
   }, [playNextQueuedAudio, voiceOutputOn]);
 
-  // 0ms static greeting playback (zero Fish Audio API latency on opening Hasan!)
+  // Opening greeting playback: uses CDN-cached live Fish Audio stream (same voice `2b123a520d8946839a339de6768508d9`)
+  // when Fish Audio is active so greeting, English, and Urdu all share ONE identical voice; falls back to
+  // static `/audio/hasan-greeting.mp3` on static-only hosts (e.g. GitHub Pages).
   const playStaticGreeting = useCallback(() => {
     if (!voiceOutputOn || typeof window === 'undefined') return;
     stopSpeaking(false);
     const sessionId = speakSessionRef.current;
-    audioQueueRef.current.push({
-      src: HASAN_GREETING_AUDIO_URL,
-      fallbackUrl: '',
-      fallbackText: sanitizeForSpeech(GREETING_LINE, false),
-      isStatic: true,
-      isUrdu: false,
-    });
+    const cleanGreeting = sanitizeForSpeech(GREETING_LINE, false);
+    if (ttsStreamAvailableRef.current) {
+      const greetingFishUrl = `/api/tts/stream?text=${encodeURIComponent(cleanGreeting)}&lang=en-US&v=2b123a-s3`;
+      audioQueueRef.current.push({
+        src: greetingFishUrl,
+        fallbackUrl: HASAN_GREETING_AUDIO_URL,
+        fallbackText: cleanGreeting,
+        isStatic: false,
+        isUrdu: false,
+      });
+    } else {
+      audioQueueRef.current.push({
+        src: HASAN_GREETING_AUDIO_URL,
+        fallbackUrl: '',
+        fallbackText: cleanGreeting,
+        isStatic: true,
+        isUrdu: false,
+      });
+    }
     playNextQueuedAudio(sessionId, 'idle');
   }, [playNextQueuedAudio, stopSpeaking, voiceOutputOn]);
 
@@ -1480,7 +1611,7 @@ export function BaristaVoiceAgent({
             combined = `${combined} ${piece}`;
           }
         }
-        const trimmed = combined.replace(/\s+/g, ' ').trim();
+        const trimmed = cleanSpeechTranscript(combined);
         if (!trimmed) return;
 
         heardRef.current = trimmed;

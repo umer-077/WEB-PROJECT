@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { Readable } from 'node:stream';
 
 const router = Router();
-const DEFAULT_FISH_VOICE_ID = '802e3bc2b27e49c2995d23ef70e6ac89';
+const DEFAULT_FISH_VOICE_ID = '2b123a520d8946839a339de6768508d9';
 let cachedWorkingFishModel = null;
 
 function sleep(ms) {
@@ -67,7 +67,7 @@ router.get('/stream', async (req, res) => {
   }
 
   const modelsToTry = Array.from(
-    new Set([cachedWorkingFishModel, envModel, 's3-pro', 's2.1-pro-free', 's3-pro-free'].filter(Boolean))
+    new Set([cachedWorkingFishModel, envModel, 's3-pro', 's3-pro-free', 's2-pro', 's2.1-pro-free'].filter(Boolean))
   );
   const abortController = new AbortController();
   req.on('close', () => {
