@@ -174,19 +174,15 @@
 }
 
 .bhpos-monogram-lg {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
   background: var(--pos-crimson);
-  color: var(--pos-on-crimson);
-  border: 2px solid rgba(247, 239, 226, 0.8);
-  box-shadow: 0 2px 0 var(--pos-brass);
+  border: 1.5px solid var(--pos-brass);
+  box-shadow: 0 4px 12px rgba(30, 18, 13, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--pos-font-display);
-  font-size: 18px;
-  font-weight: 800;
   flex-shrink: 0;
 }
 
@@ -549,18 +545,16 @@
 }
 
 .bhpos-monogram-sm {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
   background: var(--pos-espresso);
   color: var(--pos-on-espresso);
-  border: 1px solid rgba(255, 253, 249, 0.4);
+  border: 1.5px solid var(--pos-brass);
+  box-shadow: 0 2px 6px rgba(30, 18, 13, 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--pos-font-display);
-  font-size: 14px;
-  font-weight: 800;
   flex-shrink: 0;
 }
 
@@ -619,6 +613,10 @@
 .bhpos-nav-link.is-active {
   font-weight: 700;
   color: var(--pos-on-crimson);
+  text-decoration: none;
+}
+
+.bhpos-nav-link.is-active .bhpos-nav-label {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 5px;
