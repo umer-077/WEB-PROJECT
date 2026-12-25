@@ -683,11 +683,16 @@ export async function handleDemoCrmApi(rawPath, options = {}) {
     const posOrder = (pos.orders || []).find((o) => String(o.id) === id);
     if (posOrder) {
       const receiptInfo = pos.receipts?.[posOrder.tableNumber] || null;
+      const sentMs = receiptInfo?.sentAt ? Date.parse(receiptInfo.sentAt) : NaN;
+      const createdMs = posOrder.createdAt ? Date.parse(posOrder.createdAt) : NaN;
+      const receiptMatchesOrder =
+        !Number.isNaN(sentMs)
+        && (receiptInfo?.tableSessionId && posOrder.tableSessionId
+          ? receiptInfo.tableSessionId === posOrder.tableSessionId
+          : Number.isNaN(createdMs) || sentMs >= createdMs);
       const receiptSentAt =
         posOrder.receiptSentAt
-        || (receiptInfo?.sentAt && (!receiptInfo.tableSessionId || !posOrder.tableSessionId || receiptInfo.tableSessionId === posOrder.tableSessionId)
-          ? receiptInfo.sentAt
-          : null);
+        || (receiptMatchesOrder ? receiptInfo.sentAt : null);
       return {
         order: {
           id: posOrder.id,
