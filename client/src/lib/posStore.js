@@ -463,3 +463,23 @@ export function applyVipDiscountToGuest(guestId) {
 export function clearShiftData() {
   return dispatchCloudAction('clear_shift', {});
 }
+
+export function createStaffReservation(payload) {
+  return dispatchCloudAction('create_reservation', payload);
+}
+
+export function updateStaffReservation(payload) {
+  return dispatchCloudAction('update_reservation', payload);
+}
+
+export function seatStaffReservation(code, tableCode = '') {
+  return dispatchCloudAction('seat_reservation', { code, tableCode });
+}
+
+export function completeStaffReservation(code) {
+  return dispatchCloudAction('complete_reservation', { code });
+}
+
+export function cancelStaffReservation(code) {
+  return dispatchCloudAction('cancel_reservation', { code });
+}

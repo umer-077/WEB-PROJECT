@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api } from './lib/api.js';
-import { money } from './lib/constants.js';
+import { localDateString, money } from './lib/constants.js';
 import { buildFallbackMenu } from './lib/defaultMenu.js';
 import {
   SHIFT_WAITERS,
+  TABLE_LAYOUT,
   addNewStockItem,
   adjustStockItem,
   advancePosOrderStage,
@@ -12,7 +13,10 @@ import {
   approveOrderByCashier,
   assignWaiterToOrder,
   cancelPosOrder,
+  cancelStaffReservation,
   clearShiftData,
+  completeStaffReservation,
+  createStaffReservation,
   dispatchTableBarista,
   formatTableCode,
   getComputedPosMetrics,
@@ -22,6 +26,7 @@ import {
   gstRateForPayment,
   normalizeOrderStatus,
   punchCashierOrder,
+  seatStaffReservation,
   sendCompToGuest,
   sendDigitalReceipt,
   settlePosTable,
@@ -30,7 +35,9 @@ import {
   syncPosFromCloud,
   togglePinOrder,
   undoStockLogEntry,
+  updateStaffReservation,
 } from './lib/posStore.js';
+import { findReservationConflict } from '../lib/posReducer.js';
 import './honeybun/staff-theme.css';
 
 const STAFF_SESSION_KEY = 'brew-house-ops-session-v4';
@@ -397,9 +404,9 @@ function StaffSignIn({ onSignedIn }) {
     },
     {
       role: 'Manager',
-      tag: 'Stock & Floor',
+      tag: 'Stock, Bookings & Floor',
       email: 'manager@brewhouse.local',
-      desc: 'Controls Stock In/Out, Low-Stock Reorders & SKUs, and monitors Kitchen/Floor speed.',
+      desc: 'Controls Table Reservations (seat/edit/cancel), Stock In/Out & SKUs, and monitors Live Floor speed.',
     },
     {
       role: 'Cashier',
@@ -605,11 +612,13 @@ function PosTopBar({
       { to: PORTAL_BASE, label: 'Overview', match: (p) => p === PORTAL_BASE || p === `${PORTAL_BASE}/` || p === `${PORTAL_BASE}/overview` },
       { to: `${PORTAL_BASE}/cashflow`, label: 'Cash Flow', match: (p) => p.startsWith(`${PORTAL_BASE}/cashflow`) },
       { to: `${PORTAL_BASE}/monitor`, label: 'Live Floor', badge: metrics.activeKitchenOrders.length || metrics.alertCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/monitor`) || p.startsWith(`${PORTAL_BASE}/floor`) || p.startsWith(`${PORTAL_BASE}/orders`) },
+      { to: `${PORTAL_BASE}/reservations`, label: 'Reservations', badge: metrics.activeReservationsCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/reservations`) },
       { to: `${PORTAL_BASE}/stock`, label: 'Stock', badge: metrics.lowStockItems.length || null, match: (p) => p.startsWith(`${PORTAL_BASE}/stock`) },
       { to: `${PORTAL_BASE}/crm`, label: 'CRM', match: (p) => p.startsWith(`${PORTAL_BASE}/crm`) },
     ],
     manager: [
       { to: `${PORTAL_BASE}/stock`, label: 'Stock', badge: metrics.lowStockItems.length || null, match: (p) => p.startsWith(`${PORTAL_BASE}/stock`) },
+      { to: `${PORTAL_BASE}/reservations`, label: 'Reservations', badge: metrics.activeReservationsCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/reservations`) },
       { to: `${PORTAL_BASE}/monitor`, label: 'Monitor', badge: metrics.activeKitchenOrders.length || null, match: (p) => p.startsWith(`${PORTAL_BASE}/monitor`) },
     ],
     cashier: [
@@ -3003,6 +3012,607 @@ function CustomerCrmView({ posState }) {
 }
 
 /* ==========================================================================
+   MANAGER & OWNER LIVE TABLE RESERVATIONS PANEL (ADD / EDIT / SEAT / CANCEL)
+   ========================================================================== */
+
+const STAFF_RESERVATION_SLOTS = [
+  '10:00 AM',
+  '12:00 PM',
+  '02:00 PM',
+  '04:00 PM',
+  '06:00 PM',
+  '07:30 PM',
+  '09:00 PM',
+  '10:30 PM',
+];
+
+const STAFF_RESERVATION_ZONES = ['Any Spot', 'Window', 'Indoor', 'Patio'];
+
+function ReservationsManagerView({ posState, user }) {
+  const today = localDateString();
+  const reservations = useMemo(
+    () => (Array.isArray(posState?.reservations) ? posState.reservations : []),
+    [posState?.reservations],
+  );
+
+  const [statusFilter, setStatusFilter] = useState('all'); // all | confirmed | seated | completed | cancelled
+  const [dateFilter, setDateFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [editingCode, setEditingCode] = useState('');
+  const [guestName, setGuestName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [date, setDate] = useState(today);
+  const [time, setTime] = useState('07:30 PM');
+  const [guestsCount, setGuestsCount] = useState('2');
+  const [zone, setZone] = useState('Any Spot');
+  const [tableCode, setTableCode] = useState('');
+  const [note, setNote] = useState('');
+  const [formError, setFormError] = useState('');
+  const [toast, setToast] = useState('');
+
+  const kpis = useMemo(() => {
+    const confirmed = reservations.filter((r) => (r.status || 'confirmed') === 'confirmed');
+    const seated = reservations.filter((r) => r.status === 'seated');
+    const cancelled = reservations.filter((r) => r.status === 'cancelled');
+    const active = [...confirmed, ...seated];
+    const todayActive = active.filter((r) => r.date === today);
+    const expectedGuests = active.reduce((sum, r) => sum + (Number(r.guestsCount) || Number(String(r.guests || '').match(/\d+/)?.[0]) || 2), 0);
+    return {
+      activeCount: active.length,
+      confirmedCount: confirmed.length,
+      seatedCount: seated.length,
+      todayCount: todayActive.length,
+      expectedGuests,
+      cancelledCount: cancelled.length,
+    };
+  }, [reservations, today]);
+
+  const filteredReservations = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return reservations.filter((r) => {
+      const st = String(r.status || 'confirmed').toLowerCase();
+      if (statusFilter !== 'all' && st !== statusFilter) return false;
+      if (dateFilter && String(r.date || '') !== dateFilter) return false;
+      if (!q) return true;
+      const hay = `${r.code} ${r.guestName} ${r.phone} ${r.date} ${r.time} ${r.zone} ${r.tableCode || ''} ${r.preferredTable || ''} ${r.note || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [reservations, statusFilter, dateFilter, search]);
+
+  function resetForm() {
+    setEditingCode('');
+    setGuestName('');
+    setPhone('');
+    setDate(today);
+    setTime('07:30 PM');
+    setGuestsCount('2');
+    setZone('Any Spot');
+    setTableCode('');
+    setNote('');
+    setFormError('');
+  }
+
+  function openNewBookingForm() {
+    resetForm();
+    setShowForm(true);
+  }
+
+  function openEditBookingForm(booking) {
+    setEditingCode(booking.code);
+    setGuestName(booking.guestName || '');
+    setPhone(booking.phone || '');
+    setDate(booking.date || today);
+    setTime(booking.time || '07:30 PM');
+    const gm = String(booking.guestsCount || booking.guests || '2').match(/\d+/);
+    setGuestsCount(gm ? gm[0] : '2');
+    setZone(booking.zone || 'Any Spot');
+    setTableCode(booking.tableCode || '');
+    setNote(booking.note || '');
+    setFormError('');
+    setShowForm(true);
+  }
+
+  function handleSaveBooking(e) {
+    e.preventDefault();
+    const cleanName = guestName.trim();
+    const cleanPhone = phone.trim();
+    if (cleanName.length < 2) {
+      setFormError('Please enter guest name (at least 2 characters).');
+      return;
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 7) {
+      setFormError('Please enter a valid phone number (at least 7 digits).');
+      return;
+    }
+    if (!date) {
+      setFormError('Please pick a booking date.');
+      return;
+    }
+
+    const conflict = findReservationConflict(reservations, {
+      date,
+      time,
+      tableCode,
+      excludeCode: editingCode,
+    });
+    if (conflict.conflict) {
+      setFormError(conflict.message);
+      return;
+    }
+
+    const assignedTable = conflict.assignedTable || tableCode || 'T1';
+    const countNum = Number(guestsCount) || 2;
+    const payload = {
+      code: editingCode || `BH-${Math.floor(1000 + Math.random() * 9000)}`,
+      guestName: cleanName,
+      phone: cleanPhone,
+      date,
+      time,
+      guestsCount: countNum,
+      guests: countNum === 1 ? '1 guest' : `${countNum} guests`,
+      zone,
+      tableCode: assignedTable,
+      preferredTable: assignedTable,
+      note: note.trim(),
+    };
+
+    if (editingCode) {
+      updateStaffReservation(payload);
+      setToast(`Updated reservation ${payload.code} (${assignedTable} · ${date} ${time}).`);
+    } else {
+      createStaffReservation(payload);
+      setToast(`Created reservation ${payload.code} for ${cleanName} (${assignedTable} · ${date} ${time}).`);
+    }
+    resetForm();
+    setShowForm(false);
+  }
+
+  function handleSeat(booking) {
+    seatStaffReservation(booking.code, booking.tableCode || '');
+    setToast(`${booking.guestName} seated at ${booking.tableCode || 'assigned table'} — Live Floor updated.`);
+  }
+
+  function handleComplete(booking) {
+    completeStaffReservation(booking.code);
+    setToast(`Marked ${booking.code} completed — slot freed.`);
+  }
+
+  function handleCancel(booking) {
+    cancelStaffReservation(booking.code);
+    setToast(`Cancelled ${booking.code} — ${booking.tableCode || 'table'} is now available again.`);
+  }
+
+  function badgeClassForStatus(st) {
+    switch (String(st || 'confirmed').toLowerCase()) {
+      case 'seated': return 'bhpos-badge-brass';
+      case 'completed': return 'bhpos-badge-espresso';
+      case 'cancelled': return 'bhpos-badge-crimson';
+      default: return 'bhpos-badge-sage';
+    }
+  }
+
+  return (
+    <main className="bhpos-main">
+      <div className="bhpos-page-head">
+        <div>
+          <h1 className="bhpos-page-title">Table Reservations</h1>
+          <p className="bhpos-page-sub">
+            Live synced customer &amp; phone bookings ({user?.label || 'Manager'} Control) — prevent double-booking, seat arrivals onto Live Floor, edit, or cancel
+          </p>
+        </div>
+
+        <div className="bhpos-head-meta">
+          <button
+            type="button"
+            onClick={() => (showForm ? (resetForm(), setShowForm(false)) : openNewBookingForm())}
+            className="bhpos-btn-crimson"
+          >
+            {showForm ? 'Close Form' : '+ New Phone / Walk-In Booking'}
+          </button>
+        </div>
+      </div>
+
+      {toast && (
+        <div
+          role="status"
+          style={{
+            marginBottom: 14,
+            padding: '10px 14px',
+            borderRadius: 12,
+            background: '#ECFDF5',
+            border: '1.5px solid #6EE7B7',
+            color: '#065F46',
+            fontSize: 13,
+            fontWeight: 700,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <span>{toast}</span>
+          <button type="button" onClick={() => setToast('')} className="bhpos-btn-ivory" style={{ padding: '4px 10px', fontSize: 11.5 }}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* KPI Strip */}
+      <section className="bhpos-kpi-grid">
+        <article className="bhpos-kpi-card is-anchor">
+          <div className="bhpos-kpi-top">
+            <span className="bhpos-kpi-label">Active Bookings</span>
+            <span className="bhpos-badge bhpos-badge-sage-clean">Live</span>
+          </div>
+          <p className="bhpos-kpi-val bhpos-tabular">{kpis.activeCount}</p>
+          <p className="bhpos-kpi-foot"><span>{kpis.confirmedCount} confirmed · {kpis.seatedCount} seated now</span></p>
+        </article>
+
+        <article className="bhpos-kpi-card">
+          <div className="bhpos-kpi-top">
+            <span className="bhpos-kpi-label">Today&rsquo;s Arrivals</span>
+            <span className="bhpos-badge bhpos-badge-brass">{today}</span>
+          </div>
+          <p className="bhpos-kpi-val bhpos-tabular">{kpis.todayCount}</p>
+          <p className="bhpos-kpi-foot"><span>Scheduled for today</span></p>
+        </article>
+
+        <article className="bhpos-kpi-card">
+          <div className="bhpos-kpi-top">
+            <span className="bhpos-kpi-label">Expected Covers</span>
+            <span className="bhpos-badge bhpos-badge-linen">Guests</span>
+          </div>
+          <p className="bhpos-kpi-val bhpos-tabular">{kpis.expectedGuests}</p>
+          <p className="bhpos-kpi-foot"><span>Across active table bookings</span></p>
+        </article>
+
+        <article className="bhpos-kpi-card">
+          <div className="bhpos-kpi-top">
+            <span className="bhpos-kpi-label">Cancelled / Freed</span>
+            <span className="bhpos-badge bhpos-badge-espresso">Total {reservations.length}</span>
+          </div>
+          <p className="bhpos-kpi-val bhpos-tabular">{kpis.cancelledCount}</p>
+          <p className="bhpos-kpi-foot"><span>Released back to open floorplan</span></p>
+        </article>
+      </section>
+
+      {/* Add / Edit Staff Reservation Form */}
+      {showForm && (
+        <section className="bhpos-panel" style={{ marginBottom: 18 }}>
+          <div className="bhpos-panel-head">
+            <div>
+              <h2 className="bhpos-panel-title">
+                {editingCode ? `Edit Reservation ${editingCode}` : 'Create Staff Table Reservation'}
+              </h2>
+              <p className="bhpos-panel-sub">
+                Enforces automatic slot conflict protection across all 12 tables and syncs immediately to Neon Postgres &amp; customer `/reserve`
+              </p>
+            </div>
+          </div>
+
+          {formError && (
+            <div
+              role="alert"
+              style={{
+                marginBottom: 12,
+                padding: '9px 12px',
+                borderRadius: 10,
+                background: '#FEF2F2',
+                border: '1.5px solid #FCA5A5',
+                color: '#991B1B',
+                fontSize: 13,
+                fontWeight: 700,
+              }}
+            >
+              {formError}
+            </div>
+          )}
+
+          <form
+            onSubmit={handleSaveBooking}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+              gap: 12,
+              alignItems: 'end',
+            }}
+          >
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700 }}>
+              Guest Name *
+              <input
+                type="text"
+                required
+                value={guestName}
+                onChange={(e) => { setGuestName(e.target.value); setFormError(''); }}
+                placeholder="Ali Raza"
+                className="bhpos-checks-search"
+                style={{ width: '100%' }}
+              />
+            </label>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700 }}>
+              Phone Number *
+              <input
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => { setPhone(e.target.value); setFormError(''); }}
+                placeholder="+92 300 1234567"
+                className="bhpos-checks-search"
+                style={{ width: '100%' }}
+              />
+            </label>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700 }}>
+              Date *
+              <input
+                type="date"
+                required
+                value={date}
+                onChange={(e) => { setDate(e.target.value); setFormError(''); }}
+                className="bhpos-checks-search"
+                style={{ width: '100%' }}
+              />
+            </label>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700 }}>
+              Time Slot *
+              <select
+                value={time}
+                onChange={(e) => { setTime(e.target.value); setFormError(''); }}
+                className="bhpos-checks-search"
+                style={{ width: '100%' }}
+              >
+                {STAFF_RESERVATION_SLOTS.map((slot) => (
+                  <option key={slot} value={slot}>{slot}</option>
+                ))}
+              </select>
+            </label>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700 }}>
+              Guests
+              <select
+                value={guestsCount}
+                onChange={(e) => setGuestsCount(e.target.value)}
+                className="bhpos-checks-search"
+                style={{ width: '100%' }}
+              >
+                {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                  <option key={n} value={String(n)}>{n} {n === 1 ? 'guest' : 'guests'}</option>
+                ))}
+              </select>
+            </label>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700 }}>
+              Zone
+              <select
+                value={zone}
+                onChange={(e) => setZone(e.target.value)}
+                className="bhpos-checks-search"
+                style={{ width: '100%' }}
+              >
+                {STAFF_RESERVATION_ZONES.map((z) => (
+                  <option key={z} value={z}>{z}</option>
+                ))}
+              </select>
+            </label>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700 }}>
+              Table Assignment
+              <select
+                value={tableCode}
+                onChange={(e) => { setTableCode(e.target.value); setFormError(''); }}
+                className="bhpos-checks-search"
+                style={{ width: '100%' }}
+              >
+                <option value="">Auto-assign open table</option>
+                {TABLE_LAYOUT.map((t) => (
+                  <option key={t.tableNumber} value={`T${t.tableNumber}`}>
+                    T{t.tableNumber} · {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700 }}>
+              Notes (optional)
+              <input
+                type="text"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Highchair, birthday, window…"
+                className="bhpos-checks-search"
+                style={{ width: '100%' }}
+              />
+            </label>
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="submit" className="bhpos-btn-crimson" style={{ flex: 1 }}>
+                {editingCode ? 'Save Changes' : 'Confirm Booking'}
+              </button>
+              <button
+                type="button"
+                className="bhpos-btn-ivory"
+                onClick={() => { resetForm(); setShowForm(false); }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* Live Reservations Directory */}
+      <section className="bhpos-panel">
+        <div className="bhpos-panel-head bhpos-checks-head">
+          <div>
+            <h2 className="bhpos-panel-title">Reservation Ledger</h2>
+            <p className="bhpos-panel-sub">
+              Showing {filteredReservations.length} of {reservations.length} synced reservations
+            </p>
+          </div>
+
+          <div className="bhpos-checks-toolbar">
+            <div className="bhpos-filter-group" role="group" aria-label="Filter reservations by status">
+              {[
+                { id: 'all', label: `All (${reservations.length})` },
+                { id: 'confirmed', label: `Confirmed (${kpis.confirmedCount})` },
+                { id: 'seated', label: `Seated (${kpis.seatedCount})` },
+                { id: 'completed', label: 'Completed' },
+                { id: 'cancelled', label: `Cancelled (${kpis.cancelledCount})` },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setStatusFilter(f.id)}
+                  className={`bhpos-filter-pill ${statusFilter === f.id ? 'is-active' : ''}`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              aria-label="Filter reservations by date"
+              className="bhpos-checks-search"
+              style={{ width: 150 }}
+            />
+            {dateFilter && (
+              <button type="button" onClick={() => setDateFilter('')} className="bhpos-btn-ivory" style={{ padding: '6px 10px', fontSize: 12 }}>
+                All Dates
+              </button>
+            )}
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search BH#, guest, phone, T#…"
+              aria-label="Search reservations"
+              className="bhpos-checks-search"
+            />
+          </div>
+        </div>
+
+        <div className="bhpos-stack">
+          {reservations.length === 0 ? (
+            <div className="bhpos-empty">
+              No table reservations recorded yet. Guests booking on <strong>/reserve</strong> appear here automatically in real time, or click <strong>+ New Phone / Walk-In Booking</strong> above.
+            </div>
+          ) : filteredReservations.length === 0 ? (
+            <div className="bhpos-empty">
+              No reservations match your current status, date, or search filter.
+            </div>
+          ) : (
+            <div className="bhpos-table-wrap">
+              <table className="bhpos-table">
+                <caption className="bhpos-table-caption">Live Synced Table Reservations</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Guest &amp; Phone</th>
+                    <th scope="col">Date &amp; Slot</th>
+                    <th scope="col">Table &amp; Party</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredReservations.map((r) => {
+                    const st = String(r.status || 'confirmed').toLowerCase();
+                    return (
+                      <tr key={r.code}>
+                        <td>
+                          <span className="bhpos-badge bhpos-badge-espresso">{r.code}</span>
+                        </td>
+                        <td>
+                          <strong style={{ display: 'block', fontSize: 13.5 }}>{r.guestName || 'Guest'}</strong>
+                          <span className="bhpos-guest-sub">{r.phone || 'No phone'}{r.note ? ` · ${r.note}` : ''}</span>
+                        </td>
+                        <td>
+                          <strong style={{ display: 'block', fontSize: 13 }}>{r.date}</strong>
+                          <span className="bhpos-guest-sub">{r.time}</span>
+                        </td>
+                        <td>
+                          <strong style={{ display: 'block', fontSize: 13 }}>{r.tableCode || r.table || 'Auto'} · {r.zone || 'Any Spot'}</strong>
+                          <span className="bhpos-guest-sub">{r.guests || `${r.guestsCount || 2} guests`}</span>
+                        </td>
+                        <td>
+                          <span className={`bhpos-badge ${badgeClassForStatus(st)}`}>
+                            {st.toUpperCase()}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {st === 'confirmed' && (
+                              <button
+                                type="button"
+                                onClick={() => handleSeat(r)}
+                                className="bhpos-btn-crimson"
+                                style={{ padding: '5px 10px', fontSize: 12 }}
+                              >
+                                Seat Guest
+                              </button>
+                            )}
+                            {st === 'seated' && (
+                              <button
+                                type="button"
+                                onClick={() => handleComplete(r)}
+                                className="bhpos-btn-crimson"
+                                style={{ padding: '5px 10px', fontSize: 12 }}
+                              >
+                                Complete
+                              </button>
+                            )}
+                            {(st === 'confirmed' || st === 'seated') && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditBookingForm(r)}
+                                  className="bhpos-btn-ivory"
+                                  style={{ padding: '5px 10px', fontSize: 12 }}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCancel(r)}
+                                  className="bhpos-btn-ivory"
+                                  style={{ padding: '5px 10px', fontSize: 12, color: '#B83A2E' }}
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            )}
+                            {(st === 'cancelled' || st === 'completed') && (
+                              <button
+                                type="button"
+                                onClick={() => openEditBookingForm(r)}
+                                className="bhpos-btn-ivory"
+                                style={{ padding: '5px 10px', fontSize: 12 }}
+                              >
+                                Re-book
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+/* ==========================================================================
    ROOT PRIVATE STAFF POS & CRM TERMINAL
    ========================================================================== */
 
@@ -3295,6 +3905,14 @@ export default function StaffApp() {
             element={
               role === 'owner' || role === 'manager'
                 ? <StockControlView posState={posState} metrics={metrics} user={user} />
+                : <Navigate to={fallbackRoute} replace />
+            }
+          />
+          <Route
+            path="reservations"
+            element={
+              role === 'owner' || role === 'manager' || role === 'cashier'
+                ? <ReservationsManagerView posState={posState} user={user} />
                 : <Navigate to={fallbackRoute} replace />
             }
           />

@@ -288,7 +288,8 @@ export function findReservationConflict(reservations = [], { date, time, tableCo
   const skipCode = String(excludeCode || '').trim().toUpperCase();
 
   const activeAtSlot = (Array.isArray(reservations) ? reservations : []).filter((r) => {
-    if (!r || String(r.status || 'confirmed').toLowerCase() === 'cancelled') return false;
+    const st = String(r?.status || 'confirmed').toLowerCase();
+    if (!r || st === 'cancelled' || st === 'completed') return false;
     if (skipCode && String(r.code || '').trim().toUpperCase() === skipCode) return false;
     return String(r.date || '').trim() === cleanDate && String(r.time || '').trim().toLowerCase() === cleanTime;
   });
@@ -1828,6 +1829,62 @@ export function applyPosAction(prevState, action, payload = {}) {
       });
     }
 
+    case 'seat_reservation': {
+      const targetCode = clampText(payload.code, 24).toUpperCase();
+      if (!targetCode) return state;
+      const target = (state.reservations || []).find((r) => String(r.code).toUpperCase() === targetCode);
+      if (!target || target.status === 'cancelled' || target.status === 'completed') return state;
+      const nowIso = new Date().toISOString();
+      const tCode = normalizeReservationTableCode(payload.tableCode || target.tableCode || target.preferredTable || target.table);
+      const tableNum = Number(String(tCode).replace(/\D/g, '')) || 0;
+
+      const nextReservations = (state.reservations || []).map((r) => (
+        String(r.code).toUpperCase() === targetCode
+          ? { ...r, status: 'seated', tableCode: tCode || r.tableCode, seatedAt: nowIso, updatedAt: nowIso }
+          : r
+      ));
+
+      const nextTables = tableNum >= 1 && tableNum <= 12
+        ? state.tables.map((t) => (
+            t.tableNumber === tableNum
+              ? {
+                  ...t,
+                  occupied: true,
+                  tableSessionId: t.tableSessionId || `TAB-${formatTableCode(tableNum)}-${Date.now().toString(36)}`,
+                  guestName: target.guestName || t.guestName || `Table ${formatTableCode(tableNum)} Guest`,
+                  guestPhone: target.phone || t.guestPhone || '',
+                  guestCount: Math.max(t.guestCount || 0, Number(target.guestsCount) || 2),
+                  seatedAt: t.seatedAt || nowIso,
+                }
+              : t
+          ))
+        : state.tables;
+
+      return stamp(state, {
+        reservations: nextReservations,
+        tables: nextTables,
+        lastEvent: { type: 'reservation_seated', code: targetCode, tableNumber: tableNum, at: Date.now() },
+      });
+    }
+
+    case 'complete_reservation': {
+      const targetCode = clampText(payload.code, 24).toUpperCase();
+      if (!targetCode) return state;
+      let matched = false;
+      const nowIso = new Date().toISOString();
+      const nextReservations = (state.reservations || []).map((r) => {
+        if (String(r.code).toUpperCase() !== targetCode) return r;
+        if (r.status === 'completed' || r.status === 'cancelled') return r;
+        matched = true;
+        return { ...r, status: 'completed', completedAt: nowIso, updatedAt: nowIso };
+      });
+      if (!matched) return state;
+      return stamp(state, {
+        reservations: nextReservations,
+        lastEvent: { type: 'reservation_completed', code: targetCode, at: Date.now() },
+      });
+    }
+
     case 'clear_shift': {
       const fresh = buildCleanSlateState();
       return {
@@ -1907,9 +1964,18 @@ export function getComputedPosMetrics(rawState) {
     0
   );
 
+  const allReservations = Array.isArray(state.reservations) ? state.reservations : [];
+  const activeReservations = allReservations.filter((r) => {
+    const st = String(r?.status || 'confirmed').toLowerCase();
+    return st === 'confirmed' || st === 'seated';
+  });
+
   return {
     tableSummaries,
     sortedOrders,
+    allReservations,
+    activeReservations,
+    activeReservationsCount: activeReservations.length,
     occupiedCount: occupiedTables.length,
     openCount: openTables.length,
     alertCount: alertTables.length,

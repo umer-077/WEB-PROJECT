@@ -66,6 +66,8 @@ const ACTION_ROLES = {
   adjust_stock: ['owner', 'manager'],
   add_stock_item: ['owner', 'manager'],
   undo_stock_log: ['owner', 'manager'],
+  seat_reservation: ['owner', 'manager', 'cashier'],
+  complete_reservation: ['owner', 'manager', 'cashier'],
   // Owner-only operations
   apply_vip_discount: ['owner'],
   send_comp: ['owner'],
@@ -312,7 +314,10 @@ export default async function handler(req, res) {
         const filterDate = String(req.query?.date || '').trim();
         const { state, storage } = await readCloudStateWithMeta();
         const activeBookings = (state.reservations || [])
-          .filter((r) => r && String(r.status || 'confirmed').toLowerCase() !== 'cancelled')
+          .filter((r) => {
+            const st = String(r?.status || 'confirmed').toLowerCase();
+            return r && st !== 'cancelled' && st !== 'completed';
+          })
           .filter((r) => !filterDate || String(r.date || '').trim() === filterDate)
           .map((r) => ({
             code: r.code,
