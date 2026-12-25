@@ -490,21 +490,81 @@ function MenuItemModal({ item, onClose, onAdd }) {
   const unitPrice = basePrice + selectedPrice(sizes, size) + (hasMilkOptions ? selectedPrice(milks, milk) : 0) + (hasSyrupOptions ? selectedPrice(syrups, syrup) : 0) + (hasAddOnOptions ? selectedPrice(addOns, addOn) : 0) + (hasExtraShot && extraShot ? shotPrice : 0);
   const optionData = { size, milk: hasMilkOptions ? milk : '', extraShot: hasExtraShot && extraShot, syrup: hasSyrupOptions ? syrup : '', addOn: hasAddOnOptions ? addOn : '', itemNote };
   const lineKey = buildCartLineKey(idOf(item), optionData);
-  const select = (label, list, value, setter) => <SelectField label={label} value={value} onChange={(event) => setter(event.target.value)}>{list.map((option) => <option key={`${label}-${option.value}`} value={option.value}>{option.label}{option.price ? ` (+${money(option.price)})` : ''}</option>)}</SelectField>;
+  const renderOptionPills = (label, list, value, setter) => (
+    <div className="hb-opt-group" role="group" aria-label={label}>
+      <span className="hb-opt-label">{label}</span>
+      <div className="hb-opt-chips">
+        {list.map((option) => {
+          const isSelected = String(option.value) === String(value);
+          return (
+            <button
+              key={`${label}-${option.value}`}
+              type="button"
+              aria-pressed={isSelected}
+              className={`hb-opt-chip ${isSelected ? 'is-selected' : ''}`}
+              onClick={() => setter(option.value)}
+            >
+              <span>{option.label}</span>
+              {Number(option.price) > 0 && (
+                <small className="hb-opt-delta">+{money(option.price)}</small>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return <Modal title={item.name} onClose={onClose}>
-    <div className="item-modal-content">
-      {resolveMenuPhoto(item) && <img className="modal-item-image" src={resolveMenuPhoto(item)} alt={item.name || ''} />}
-      <p className="muted">{item.description || 'Made fresh to order with our favourite ingredients.'}</p>
-      <div className="option-grid">
-        {sizes.length > 0 && select('Size', sizes, size, setSize)}
-        {hasMilkOptions && select('Milk', milks, milk, setMilk)}
-        {hasSyrupOptions && select('Syrup', syrups, syrup, setSyrup)}
-        {hasAddOnOptions && select('Add-on', addOns, addOn, setAddOn)}
+    <div className="item-modal-content hb-item-modal-v2">
+      {resolveMenuPhoto(item) && (
+        <div className="hb-modal-photo-frame">
+          <img className="modal-item-image" src={resolveMenuPhoto(item)} alt={item.name || ''} />
+          <span className="hb-modal-price-tag">{money(basePrice)}</span>
+        </div>
+      )}
+      <p className="hb-modal-desc">{item.description || 'Made fresh to order with our favourite ingredients.'}</p>
+
+      <div className="hb-opt-stack">
+        {sizes.length > 0 && renderOptionPills('Size', sizes, size, setSize)}
+        {hasMilkOptions && renderOptionPills('Milk', milks, milk, setMilk)}
+        {hasSyrupOptions && renderOptionPills('Syrup', syrups, syrup, setSyrup)}
+        {hasAddOnOptions && renderOptionPills('Add-on', addOns, addOn, setAddOn)}
       </div>
-      {hasExtraShot && <label className="check-row"><input id="item-extra-shot" name="extraShot" type="checkbox" checked={extraShot} onChange={(event) => setExtraShot(event.target.checked)} /> Add an extra shot <span>+{money(shotPrice)}</span></label>}
-      <TextAreaField label="Item note" placeholder="e.g. no ice, sauce on the side" maxLength={180} value={itemNote} onChange={(event) => setItemNote(event.target.value)} />
-      <div className="modal-add-row"><div className="quantity-stepper"><button aria-label="Decrease quantity" onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><span>{quantity}</span><button aria-label="Increase quantity" onClick={() => setQuantity(quantity + 1)}>+</button></div><Button onClick={() => onAdd({ lineKey, id: idOf(item), name: item.name, quantity, unitPrice, options: optionData })}>Add · {money(unitPrice * quantity)}</Button></div>
+
+      {hasExtraShot && (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={extraShot}
+          className={`hb-extra-shot-card ${extraShot ? 'is-active' : ''}`}
+          onClick={() => setExtraShot((v) => !v)}
+        >
+          <span className="hb-extra-shot-left">
+            <span className="hb-extra-shot-check" aria-hidden="true">{extraShot ? '✓' : ''}</span>
+            <span>
+              <strong>Add an extra espresso shot</strong>
+              <small>Richer body &amp; deeper crema</small>
+            </span>
+          </span>
+          <span className="hb-extra-shot-price">+{money(shotPrice)}</span>
+        </button>
+      )}
+
+      <div className="hb-modal-note-wrap">
+        <TextAreaField label="Barista note (optional)" placeholder="e.g. less ice, extra hot, almond milk" maxLength={180} value={itemNote} onChange={(event) => setItemNote(event.target.value)} />
+      </div>
+
+      <div className="modal-add-row hb-modal-sticky-bar">
+        <div className="quantity-stepper">
+          <button type="button" aria-label="Decrease quantity" onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button>
+          <span>{quantity}</span>
+          <button type="button" aria-label="Increase quantity" onClick={() => setQuantity(quantity + 1)}>+</button>
+        </div>
+        <Button onClick={() => onAdd({ lineKey, id: idOf(item), name: item.name, quantity, unitPrice, options: optionData })}>
+          Add to Basket · {money(unitPrice * quantity)}
+        </Button>
+      </div>
     </div>
   </Modal>;
 }

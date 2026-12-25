@@ -63,7 +63,7 @@ export function getLiveOpenStatus(now = new Date()) {
 export const PHOTOS = {
   heroOven: '/images/hero-bar.jpg',
   storyThen: '/images/hero-table.jpg',
-  storyNow: '/images/hero-latte-pour.jpg',
+  storyNow: '/images/story-bar.jpg',
   celebrationCake: '/images/preorder-box.jpg',
   birthdayCake: '/images/preorder-box.jpg',
   storefront: '/images/hero-bar.jpg',
