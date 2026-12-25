@@ -147,20 +147,18 @@ const URDU_MENU_NAMES = [
   [/cortado/i, 'کورٹاڈو'],
   [/vienna coffee/i, 'ویانا کافی'],
   [/irish coffee/i, 'آئرش کافی'],
-  [/signature tonkotsu ramen/i, 'سگنیچر ٹونکوٹسو رامین'],
-  [/spicy miso ramen/i, 'اسپائسی میسو رامین'],
-  [/ramen/i, 'رامین'],
-  [/brew house smash burger/i, 'بریو ہاؤس اسمیش برگر'],
-  [/smash burger/i, 'اسمیش برگر'],
   [/chicken club sandwich/i, 'چکن کلب سینڈوچ'],
+  [/chicken pesto panini/i, 'چکن پیسٹو پینینی'],
+  [/grilled chicken.*cheese sandwich/i, 'گرلڈ چکن اینڈ چیز سینڈوچ'],
+  [/smoked turkey.*swiss sandwich/i, 'اسموکڈ ٹرکی اینڈ سوئس سینڈوچ'],
+  [/avocado.*egg toast/i, 'ایووکاڈو اینڈ ایگ ٹوسٹ'],
   [/chocolate fudge brownie/i, 'چاکلیٹ فج براؤنی'],
+  [/almond croissant/i, 'آلمنڈ کرواساں'],
   [/butter croissant/i, 'بٹر کرواساں'],
   [/new york cheesecake/i, 'نیویارک چیز کیک'],
   [/karak chai/i, 'کڑک چائے'],
   [/kashmiri pink tea/i, 'کشمیری گلابی چائے'],
-  [/masala chai/i, 'مصالحہ چائے'],
   [/matcha/i, 'ماچا'],
-  [/mint margarita/i, 'منٹ مارگریٹا'],
   [/latte/i, 'لاٹے'],
 ];
 
@@ -294,19 +292,19 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceL
 
   // 5. Best Seller / Popular / Generic Recommend
   if (/^(best seller|bestseller|what is your best seller|whats your best seller|popular|most popular|signature|recommend something|suggest something|what should i order|سب سے اچھا کیا ہے|مشہور کیا ہے|کیا آرڈر کروں|کچھ اچھا بتاؤ)$/.test(key)) {
-    const cards = cardFromMenu(menuSummary, ['Iced Spanish Latte', 'Signature Tonkotsu Ramen']);
+    const cards = cardFromMenu(menuSummary, ['Iced Spanish Latte', 'Chicken Club Sandwich']);
     const [c1, c2] = cards;
     const reply = isUrdu
       ? (c1 && c2
-          ? `ہمارے مہمان ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 650)} میں اور ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 1250)} میں بہت شوق سے منگواتے ہیں۔`
+          ? `ہمارے مہمان ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 650)} میں اور ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 790)} میں بہت شوق سے منگواتے ہیں۔`
           : c1
             ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 650)} میں سب سے زیادہ پسند کی جاتی ہے۔`
-            : 'ہماری آئسڈ اسپینش لاٹے اور ٹونکوٹسو رامین سب سے زیادہ مشہور ہیں۔')
+            : 'ہماری آئسڈ اسپینش لاٹے اور چکن کلب سینڈوچ سب سے زیادہ مشہور ہیں۔')
       : (c1 && c2
-          ? `Guests love our ${c1.name} at ${spokenPrice(c1, 650)} and ${c2.name} at ${spokenPrice(c2, 1250)}.`
+          ? `Guests love our ${c1.name} at ${spokenPrice(c1, 650)} and ${c2.name} at ${spokenPrice(c2, 790)}.`
           : c1
             ? `Guests love our ${c1.name} at ${spokenPrice(c1, 650)}.`
-            : 'Guests love our Iced Spanish Latte and Signature Tonkotsu Ramen.');
+            : 'Guests love our Iced Spanish Latte and Chicken Club Sandwich.');
     return {
       intent: 'recommendation',
       show_barista_pick: cards.length > 0,
@@ -348,21 +346,21 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceL
     };
   }
 
-  // 7. Hungry / Food / Ramen
-  if (/^(im hungry|i am hungry|hungry|food|something to eat|ramen|bhook lagi hai|بھوک لگی ہے|کھانا|کچھ کھانے کے لیے|رامین)$/.test(key)) {
-    const cards = cardFromMenu(menuSummary, ['Signature Tonkotsu Ramen', 'Brew House Smash Burger']);
+  // 7. Hungry / Food / Sandwiches
+  if (/^(im hungry|i am hungry|hungry|food|something to eat|sandwich|sandwiches|bhook lagi hai|بھوک لگی ہے|کھانا|کچھ کھانے کے لیے|سینڈوچ)$/.test(key)) {
+    const cards = cardFromMenu(menuSummary, ['Chicken Club Sandwich', 'Chicken Pesto Panini']);
     const [c1, c2] = cards;
     const reply = isUrdu
       ? (c1 && c2
-          ? `ہمارا ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 1250)} کا ہے، یا پھر ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 950)} میں لے لیں۔`
+          ? `ہمارا ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 790)} کا ہے، یا پھر ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 820)} میں لے لیں۔`
           : c1
-            ? `ہمارا ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 1250)} میں بہت مزیدار ہے۔`
-            : 'ہمارا ٹونکوٹسو رامین اور اسمیش برگر کچن کے سب سے بہترین آئٹمز ہیں۔')
+            ? `ہمارا ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 790)} میں بہت مزیدار ہے۔`
+            : 'ہمارا چکن کلب سینڈوچ اور چکن پیسٹو پینینی کچن کے سب سے بہترین آئٹمز ہیں۔')
       : (c1 && c2
-          ? `Our ${c1.name} is ${spokenPrice(c1, 1250)}, or grab the ${c2.name} at ${spokenPrice(c2, 950)}.`
+          ? `Our ${c1.name} is ${spokenPrice(c1, 790)}, or grab the ${c2.name} at ${spokenPrice(c2, 820)}.`
           : c1
-            ? `Our ${c1.name} is ${spokenPrice(c1, 1250)}.`
-            : 'Our Signature Tonkotsu Ramen and Brew House Smash Burger are kitchen favorites.');
+            ? `Our ${c1.name} is ${spokenPrice(c1, 790)}.`
+            : 'Our Chicken Club Sandwich and Chicken Pesto Panini are café favorites.');
     return {
       intent: 'recommendation',
       show_barista_pick: cards.length > 0,
@@ -412,8 +410,8 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceL
       show_barista_pick: false,
       replyLang,
       spoken_reply: isUrdu
-        ? 'ہمارے پاس گرم اور ٹھنڈی اسپیشلٹی کافی، رامین، اسمیش برگر، کڑک چائے اور تازہ بیکری آئٹمز موجود ہیں۔'
-        : 'We serve hot and iced specialty coffee, ramen, smash burgers, chai, and fresh bakery bakes.',
+        ? 'ہمارے پاس گرم اور ٹھنڈی اسپیشلٹی کافی، تازہ سینڈوچز اور ٹوسٹ، کڑک چائے اور بیکری پیسٹریز موجود ہیں۔'
+        : 'We serve hot and iced specialty coffee, artisan sandwiches and toast, chai, and fresh bakery pastries.',
       ui_cards: cards,
       pairing: null,
       addToCart: null,
@@ -785,7 +783,7 @@ function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCoun
     ? [
         'LANGUAGE (STRICT): Write spoken_reply ONLY in fluent, natural everyday Pakistani Urdu script (اردو) — NEVER write Roman Urdu (Latin letters for Urdu words sound broken in voice synthesis!).',
         'Speak like a warm, polite Lahore cafe barista (e.g. "آپ ہماری آئسڈ اسپینش لاٹے ٹرائی کریں، 650 روپے کی ہے۔").',
-        'Write coffee/menu names cleanly in Urdu phonetic script inside spoken_reply (e.g. آئسڈ اسپینش لاٹے، فلیٹ وائٹ، کڑک چائے، ٹونکوٹسو رامین، بٹر کرواساں) while keeping exact English id & name in ui_cards and addToCart.',
+        'Write coffee/menu names cleanly in Urdu phonetic script inside spoken_reply (e.g. آئسڈ اسپینش لاٹے، فلیٹ وائٹ، کڑک چائے، چکن کلب سینڈوچ، بٹر کرواساں) while keeping exact English id & name in ui_cards and addToCart.',
         'Use proper Urdu punctuation (، ۔ ؟) and write all prices as "<amount> روپے" (e.g. "650 روپے"). NEVER use $ or dollars.',
       ].join('\n')
     : [

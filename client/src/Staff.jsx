@@ -786,18 +786,17 @@ function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
     return activeBoardOrders;
   }, [activeBoardOrders, stageFilter]);
 
-  // Menu filtering for inline Quick-Punch (covers all 9 canonical categories with zero truncation)
+  // Menu filtering for inline Quick-Punch (covers all 6 canonical café categories)
   const punchMenuItems = useMemo(() => {
     const q = punchSearch.trim().toLowerCase();
     const list = catalog.items || [];
     return list.filter((item) => {
       const cat = String(item.categoryName || '').toLowerCase();
-      if (punchCat === 'Coffee' && !/hot coffee|milk based|specialty/i.test(cat)) return false;
-      if (punchCat === 'Iced & Coolers' && !/iced|cold|cooler|shake|frappe/i.test(cat)) return false;
+      if (punchCat === 'Hot Coffee' && !/hot coffee|specialty/i.test(cat)) return false;
+      if (punchCat === 'Iced Coffee' && !/iced|cold/i.test(cat)) return false;
       if (punchCat === 'Tea & Chai' && !/tea|chai/i.test(cat)) return false;
-      if (punchCat === 'Ramen' && !/ramen|asian/i.test(cat)) return false;
-      if (punchCat === 'Kitchen & Burgers' && !/sandwich|burger|breakfast|side|pasta|wrap/i.test(cat)) return false;
-      if (punchCat === 'Bakery' && !/bakery|pastry|dessert/i.test(cat)) return false;
+      if (punchCat === 'Sandwiches' && !/sandwich|toast|panini/i.test(cat)) return false;
+      if (punchCat === 'Bakery' && !/bakery|pastry|pastries|dessert/i.test(cat)) return false;
       if (!q) return true;
       return item.name.toLowerCase().includes(q) || cat.includes(q);
     });
@@ -1325,12 +1324,12 @@ function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
                 type="search"
                 value={punchSearch}
                 onChange={(e) => setPunchSearch(e.target.value)}
-                placeholder="Search espresso, iced latte, ramen, croissant..."
+                placeholder="Search espresso, iced latte, sandwich, croissant..."
                 className="bhpos-dark-input"
               />
 
               <div className="bhpos-cat-chip-row">
-                {['All', 'Coffee', 'Iced & Coolers', 'Tea & Chai', 'Ramen', 'Kitchen & Burgers', 'Bakery'].map((c) => (
+                {['All', 'Hot Coffee', 'Iced Coffee', 'Tea & Chai', 'Sandwiches', 'Bakery'].map((c) => (
                   <button
                     key={c}
                     type="button"

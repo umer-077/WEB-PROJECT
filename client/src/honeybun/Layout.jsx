@@ -220,7 +220,7 @@ export function HoneybunLayout({
                     </span>
                     <span className="hb-qj-card-copy">
                       <strong className="hb-qj-card-title" style={{ display: 'block' }}>Full Café Menu</strong>
-                      <span className="hb-qj-card-sub" style={{ display: 'block' }}>Coffee, ramen, pastries &amp; PKR prices</span>
+                      <span className="hb-qj-card-sub" style={{ display: 'block' }}>Coffee, sandwiches, pastries &amp; PKR prices</span>
                     </span>
                     <span className="hb-qj-arrow-chip" aria-hidden="true">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">

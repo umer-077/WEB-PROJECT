@@ -263,7 +263,7 @@ function CustomerHeader({ tableNumber, tableKey = '', viaQr = false, basketCount
                         <div style={{ minWidth: 0 }}>
                           <span className="hb-qj-hero-kicker">Start Your Order</span>
                           <h2 className="hb-qj-hero-title">Live Table Menu</h2>
-                          <p className="hb-qj-hero-sub">Browse coffee, ramen &amp; pastries to order</p>
+                          <p className="hb-qj-hero-sub">Browse coffee, sandwiches &amp; pastries to order</p>
                         </div>
                         <span className="hb-qj-hero-arrow" aria-hidden="true">
                           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -283,7 +283,7 @@ function CustomerHeader({ tableNumber, tableKey = '', viaQr = false, basketCount
                         <div style={{ minWidth: 0 }}>
                           <span className="hb-qj-hero-kicker">Start Your Order</span>
                           <h2 className="hb-qj-hero-title">Live Table Menu</h2>
-                          <p className="hb-qj-hero-sub">Browse coffee, ramen &amp; pastries to order</p>
+                          <p className="hb-qj-hero-sub">Browse coffee, sandwiches &amp; pastries to order</p>
                         </div>
                         <span className="hb-qj-hero-arrow" aria-hidden="true">
                           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -371,7 +371,7 @@ function CustomerHeader({ tableNumber, tableKey = '', viaQr = false, basketCount
                     {[
                       { name: 'Iced Latte', src: '/images/card-iced-latte.jpg' },
                       { name: 'Flat White', src: '/images/card-flat-white.jpg' },
-                      { name: 'Signature Tonkotsu Ramen', label: 'Tonkotsu Ramen', src: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=80' },
+                      { name: 'Chicken Club Sandwich', label: 'Club Sandwich', src: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=900&q=80' },
                     ].map((sig) =>
                       onTab ? (
                         <a
@@ -617,7 +617,7 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
   // Smart "Pairs Well With" upsell suggestions
   const upsells = useMemo(() => {
     const inBasket = new Set(lines.map(l => String(l.name || '').toLowerCase()));
-    const targets = [/butter croissant/i, /chocolate fudge brownie/i, /loaded cheese fries/i, /garlic bread/i, /new york cheesecake/i];
+    const targets = [/butter croissant/i, /chocolate fudge brownie/i, /almond croissant/i, /chicken club sandwich/i, /new york cheesecake/i];
     const picks = [];
     for (const pattern of targets) {
       const match = menuItems.find(m => m.available !== false && pattern.test(m.name || '') && !inBasket.has(String(m.name || '').toLowerCase()));
@@ -845,7 +845,7 @@ function MenuPage() {
   const [cartBounce, setCartBounce] = useState(false);
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [visibleLimit, setVisibleLimit] = useState(18);
+  const [visibleLimit, setVisibleLimit] = useState(25);
   const [query, setQuery] = useState(initialSearchQ);
 
   function handleSelectTable(nextNum) {
@@ -970,8 +970,10 @@ function MenuPage() {
   }, [effectiveMenuTable, urlKey]);
 
   const SIGNATURE_NAMES = useMemo(() => new Set([
-    'signature tonkotsu ramen', 'steamed dim sum basket', 'wok-tossed fried rice', 'tokyo sushi rolls', 'crispy pan-seared dumplings', 'spicy miso ramen',
-    'espresso', 'americano', 'lungo', 'iced latte', 'latte', 'macchiato', 'flat white', 'irish coffee', 'vienna coffee',
+    'espresso', 'americano', 'latte', 'flat white', 'cappuccino',
+    'iced latte', 'iced spanish latte', 'iced caramel coffee',
+    'pistachio latte', 'salted caramel latte', 'irish coffee', 'vienna coffee',
+    'karak chai', 'chicken club sandwich', 'chicken pesto panini', 'butter croissant', 'chocolate fudge brownie',
   ]), []);
   const categories = useMemo(() => {
     const itemCategorySet = new Set(
@@ -980,7 +982,7 @@ function MenuPage() {
     const availableNames = menu.categories
       .map(categoryName)
       .filter((name) => Boolean(name) && (itemCategorySet.size === 0 || itemCategorySet.has(name.toLowerCase())));
-    const ordered = ['Hot Coffee', 'Iced Coffee', 'Specialty Coffee', 'Ramen & Asian Fusion', ...CATEGORY_NAMES];
+    const ordered = ['Hot Coffee', 'Iced Coffee', 'Specialty Coffee', 'Tea & Chai', 'Sandwiches & Toast', 'Bakery & Pastries', ...CATEGORY_NAMES];
     const prioritized = [];
     const seen = new Set();
     for (const target of ordered) {

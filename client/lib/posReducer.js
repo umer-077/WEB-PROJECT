@@ -59,7 +59,7 @@ export const INITIAL_STOCK_ITEMS = [
   { id: 'stk-oat', name: 'Barista Oat Milk', category: 'Dairy & Milk', quantity: 14, unit: 'L', minLevel: 5, unitCost: 850, updatedAt: null },
   { id: 'stk-syrup', name: 'Spanish & Caramel Syrups', category: 'Syrups & Packaging', quantity: 16, unit: 'bottles', minLevel: 4, unitCost: 1450, updatedAt: null },
   { id: 'stk-pastry', name: 'Fresh Croissants & Bakes', category: 'Bakery & Kitchen', quantity: 40, unit: 'pcs', minLevel: 10, unitCost: 220, updatedAt: null },
-  { id: 'stk-ramen', name: 'Artisan Ramen Bowls', category: 'Bakery & Kitchen', quantity: 25, unit: 'packs', minLevel: 6, unitCost: 480, updatedAt: null },
+  { id: 'stk-bread', name: 'Sourdough Bread & Sandwich Fillings', category: 'Bakery & Kitchen', quantity: 30, unit: 'packs', minLevel: 8, unitCost: 340, updatedAt: null },
   { id: 'stk-cups', name: 'Hot & Iced Cups + Lids', category: 'Syrups & Packaging', quantity: 240, unit: 'pcs', minLevel: 50, unitCost: 35, updatedAt: null },
 ];
 
@@ -287,8 +287,8 @@ function applyOrderStockDeductions(stockList, stockLog, orderNumber, items) {
       } else if (low.includes('latte') || low.includes('cappuccino') || low.includes('mocha') || low.includes('chai') || low.includes('shake') || low.includes('flat white')) {
         deductions['stk-milk'] = Number(((deductions['stk-milk'] || 0) + qty * 0.2).toFixed(2));
       }
-    } else if (low.includes('ramen') || low.includes('noodle') || low.includes('bowl')) {
-      deductions['stk-ramen'] = (deductions['stk-ramen'] || 0) + qty;
+    } else if (low.includes('sandwich') || low.includes('panini') || low.includes('toast')) {
+      deductions['stk-bread'] = (deductions['stk-bread'] || 0) + qty;
     } else {
       deductions['stk-pastry'] = (deductions['stk-pastry'] || 0) + qty;
     }
