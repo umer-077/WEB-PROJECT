@@ -4,7 +4,7 @@ import { buildAbuseResponse, containsProfanityOrAbuse } from '../../lib/profanit
 export const GREETING_LINE =
   'Assalamu Alaikum! My name is Hasan, and I can help you pick a great coffee or bite at Brew House. What are you in the mood for today?';
 
-const FOOD_CAT_RE = /ramen|asian|sandwich|burger|wrap|pasta|breakfast|savory|sides|kitchen|food|meal/i;
+const FOOD_CAT_RE = /sandwich|toast|panini|breakfast|savory|kitchen|food|meal/i;
 const BAKERY_CAT_RE = /dessert|bakery|pastry|cake|sweet|cookie|brownie/i;
 const TEA_CAT_RE = /tea|chai|matcha/i;
 const COLD_NON_COFFEE_RE = /cold drinks|shakes|smoothie|lemonade|margarita|mojito|refresh/i;
@@ -58,20 +58,18 @@ const URDU_MENU_NAMES = [
   [/cortado/i, 'کورٹاڈو'],
   [/vienna coffee/i, 'ویانا کافی'],
   [/irish coffee/i, 'آئرش کافی'],
-  [/signature tonkotsu ramen/i, 'سگنیچر ٹونکوٹسو رامین'],
-  [/spicy miso ramen/i, 'اسپائسی میسو رامین'],
-  [/ramen/i, 'رامین'],
-  [/brew house smash burger/i, 'بریو ہاؤس اسمیش برگر'],
-  [/smash burger/i, 'اسمیش برگر'],
   [/chicken club sandwich/i, 'چکن کلب سینڈوچ'],
+  [/chicken pesto panini/i, 'چکن پیسٹو پینینی'],
+  [/grilled chicken.*cheese sandwich/i, 'گرلڈ چکن اینڈ چیز سینڈوچ'],
+  [/smoked turkey.*swiss sandwich/i, 'اسموکڈ ٹرکی اینڈ سوئس سینڈوچ'],
+  [/avocado.*egg toast/i, 'ایووکاڈو اینڈ ایگ ٹوسٹ'],
   [/chocolate fudge brownie/i, 'چاکلیٹ فج براؤنی'],
+  [/almond croissant/i, 'آلمنڈ کرواساں'],
   [/butter croissant/i, 'بٹر کرواساں'],
   [/new york cheesecake/i, 'نیویارک چیز کیک'],
   [/karak chai/i, 'کڑک چائے'],
   [/kashmiri pink tea/i, 'کشمیری گلابی چائے'],
-  [/masala chai/i, 'مصالحہ چائے'],
   [/matcha/i, 'ماچا'],
-  [/mint margarita/i, 'منٹ مارگریٹا'],
   [/latte/i, 'لاٹے'],
 ];
 
@@ -148,9 +146,10 @@ const SYNONYM_GROUPS = [
 ];
 
 const KNOWN_OFF_MENU = [
+  { re: /\b(chinese|ramen|dim sum|dumpling|dumplings|sushi|fried rice|chow\s*mein|noodles)\b|چائنیز|رامین|نوڈلز|سوشی/i, name: 'Chinese or Asian dishes', suggestCat: FOOD_CAT_RE },
   { re: /\b(pizza)\b|پیزا/i, name: 'pizza', suggestCat: FOOD_CAT_RE },
   { re: /\b(biryani|pulao|karahi|nihari|haleem|kebab|kabab|tikka boti|naan|roti)\b|بریانی|کڑاہی/i, name: 'desi main dishes', suggestCat: FOOD_CAT_RE },
-  { re: /\b(shawarma)\b|شوارما/i, name: 'shawarma', suggestCat: /wrap|sandwich|burger/i },
+  { re: /\b(shawarma)\b|شوارما/i, name: 'shawarma', suggestCat: /sandwich|toast|panini/i },
 ];
 
 function isIcedItem(it) {
@@ -472,8 +471,8 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
     return chatOnly(
       'menu_question',
       isUrdu
-        ? `ہمارے مینو میں ${available.length} تازہ آئٹمز ہیں، جن میں اسپیشلٹی کافی، ٹھنڈے مشروبات، چائے، رامین اور بیکری شامل ہیں۔ آپ کیا پسند کریں گے؟`
-        : `We serve ${available.length} fresh items across specialty coffee, iced drinks, chai, ramen, and bakery. What sounds good right now?`
+        ? `ہمارے مینو میں ${available.length} تازہ کیفے آئٹمز ہیں، جن میں اسپیشلٹی کافی، ٹھنڈی کافی، چائے، سینڈوچز اور بیکری پیسٹریز شامل ہیں۔ آپ کیا پسند کریں گے؟`
+        : `We serve ${available.length} fresh café items across specialty coffee, iced coffee, chai, artisan sandwiches, and bakery pastries. What sounds good right now?`
     );
   }
 

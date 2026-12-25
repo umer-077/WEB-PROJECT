@@ -22,98 +22,78 @@ if (staffAccounts.some((acc) => !acc.password)) {
 
 const menu = [
   {
-    name: 'Ramen & Asian Fusion',
-    slug: 'ramen-and-asian',
-    base: 850,
-    image: 'photo-1569718212165-3a8278d5f624',
-    items: [
-      { name: 'Signature Tonkotsu Ramen', price: 1250, description: 'Slow-simmered broth, springy noodles, soft-boiled egg, narutomaki & crispy garlic oil.', imageUrl: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=80', featured: true },
-      { name: 'Steamed Dim Sum Basket', price: 850, description: 'Hand-pleated bamboo basket dumplings served hot with chili-soy dipping sauce.', imageUrl: 'https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=900&q=80', featured: true },
-      { name: 'Wok-Tossed Fried Rice', price: 920, description: 'High-flame jasmine rice with toasted sesame, scallions, egg & umami glaze.', imageUrl: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=900&q=80', featured: true },
-      { name: 'Tokyo Sushi Rolls', price: 1350, description: '8-piece chef selection maki rolls with pickled ginger, wasabi & soy.', imageUrl: 'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?auto=format&fit=crop&w=900&q=80', featured: true },
-      { name: 'Crispy Pan-Seared Dumplings', price: 780, description: 'Golden-bottom gyoza stuffed with seasoned chicken, ginger & chives.', imageUrl: 'https://images.unsplash.com/photo-1496116218417-1a781b1c416c?auto=format&fit=crop&w=900&q=80', featured: true },
-      { name: 'Spicy Miso Ramen', price: 1180, description: 'Rich red miso broth, chili tare, jammy egg, sweet corn & nori sheets.', imageUrl: 'https://images.unsplash.com/photo-1557872943-16a5ac26437e?auto=format&fit=crop&w=900&q=80', featured: true },
-    ],
-  },
-  {
-    name: 'Hot coffee',
+    name: 'Hot Coffee',
     slug: 'hot-coffee',
-    base: 350,
+    base: 450,
     image: 'photo-1509042239860-f550ce710b93',
     items: [
-      { name: 'Espresso', price: 450, description: 'pure strong coffee', imageUrl: '/images/espresso.jpg', featured: true },
-      { name: 'Americano', price: 480, description: 'espresso + hot water', imageUrl: '/images/americano.jpg', featured: true },
-      { name: 'Lungo', price: 500, description: 'long espresso, more water', imageUrl: '/images/lungo.jpg', featured: true },
-      'Double Espresso',
-      'Cortado',
-      'House Filter Coffee',
-      'Single-Origin Pour Over',
-      'French Press Coffee',
+      { name: 'Espresso', price: 450, description: 'Rich double-pulled house roast with velvety golden crema.', imageUrl: '/images/card-espresso.jpg', featured: true },
+      { name: 'Americano', price: 480, description: 'Bold espresso lengthened with hot filtered water for a clean finish.', imageUrl: '/images/card-americano.jpg', featured: true },
+      { name: 'Latte', price: 620, description: 'Smooth house espresso poured into silky steamed milk.', imageUrl: '/images/card-house-latte.jpg', featured: true },
+      { name: 'Flat White', price: 600, description: 'Double ristretto folded with glossy micro-foamed milk.', imageUrl: '/images/card-flat-white.jpg', featured: true },
+      { name: 'Cappuccino', price: 590, description: 'Balanced espresso topped with thick, airy steamed milk foam.', imageUrl: '/images/card-macchiato.jpg', featured: true },
     ],
   },
   {
-    name: 'Iced coffee',
+    name: 'Iced Coffee',
     slug: 'iced-coffee',
-    base: 450,
+    base: 600,
     image: 'photo-1461023058943-07fcbe16d735',
     items: [
-      {
-        name: 'Iced Latte',
-        price: 600,
-        description: 'A refreshing coffee drink made with espresso, cold milk, and ice. Smooth, light flavor balancing the strength of espresso with the creaminess of milk.',
-        imageUrl: '/images/launch-iced-latte.jpg',
-        featured: true,
-      },
-      'Classic Iced Coffee',
-      'Iced Americano',
-      'Iced Mocha',
-      'Iced Caramel Coffee',
-      'Vanilla Cold Brew',
-      'Nitro Cold Brew',
-      'Iced Spanish Latte',
+      { name: 'Iced Latte', price: 600, description: 'Chilled espresso swirled with cold milk over crystal ice.', imageUrl: '/images/card-iced-latte.jpg', featured: true },
+      { name: 'Iced Spanish Latte', price: 650, description: 'Velvety sweetened condensed milk and double espresso poured over ice.', imageUrl: '/images/launch-iced-latte.jpg', featured: true },
+      { name: 'Iced Caramel Coffee', price: 660, description: 'Buttery golden caramel ribboned through iced espresso and creamy milk.', imageUrl: '/images/card-macchiato.jpg', featured: true },
+      { name: 'Vanilla Cold Brew', price: 620, description: '18-hour slow-steeped cold brew kissed with Madagascar vanilla cream.', imageUrl: '/images/hero-table.jpg', featured: false },
     ],
   },
   {
-    name: 'Milk based coffee',
-    slug: 'milk-based-coffee',
-    base: 500,
-    image: 'photo-1570968915860-54d5c301fa9f',
-    items: [
-      { name: 'Latte', price: 620, description: 'espresso + lots of milk + little foam', imageUrl: '/images/latte.jpg', featured: true },
-      { name: 'Macchiato', price: 590, description: 'espresso + small milk foam', imageUrl: '/images/macchiato.jpg', featured: true },
-      { name: 'Flat White', price: 600, description: 'espresso + thin layer of milk foam', imageUrl: '/images/flat-white.jpg', featured: true },
-      'Cappuccino',
-      'Cafe au Lait',
-      'Cafe Mocha',
-      'Vanilla Latte',
-      'White Chocolate Mocha',
-    ],
-  },
-  {
-    name: 'Specialty coffee',
+    name: 'Specialty Coffee',
     slug: 'specialty-coffee',
-    base: 650,
+    base: 690,
     image: 'photo-1511920170033-f8396924c348',
     items: [
-      { name: 'Irish Coffee', price: 690, description: 'coffee + Irish cream + cream', imageUrl: '/images/irish-coffee.jpg', featured: true },
-      { name: 'Vienna Coffee', price: 720, description: 'espresso + whipped cream', imageUrl: '/images/vienna-coffee.jpg', featured: true },
-      'Saffron Latte',
-      'Pistachio Latte',
-      'Rose Cardamom Latte',
-      'Cinnamon Honey Latte',
-      'Salted Caramel Latte',
-      'Affogato',
+      { name: 'Pistachio Latte', price: 720, description: 'Creamy roasted pistachio folded into silky milk and house espresso.', imageUrl: '/images/card-flat-white.jpg', featured: true },
+      { name: 'Salted Caramel Latte', price: 690, description: 'Warm sea-salted caramel balanced against bold double espresso.', imageUrl: '/images/card-macchiato.jpg', featured: true },
+      { name: 'Irish Coffee', price: 690, description: 'Aromatic espresso infused with non-alcoholic Irish cream and thick whip.', imageUrl: '/images/card-irish.jpg', featured: true },
+      { name: 'Vienna Coffee', price: 720, description: 'Rich espresso crowned with a cloud of freshly whipped cream.', imageUrl: '/images/card-vienna.jpg', featured: true },
     ],
   },
-  { name: 'Tea and chai', slug: 'tea-and-chai', base: 220, image: 'photo-1571934811356-5cc061b6821f', items: ['Doodh Patti Chai', 'Karak Chai', 'Kashmiri Pink Tea', 'Masala Chai', 'Elaichi Chai', 'English Breakfast Tea', 'Earl Grey Tea', 'Lemon Ginger Tea'] },
-  { name: 'Sandwiches', slug: 'sandwiches', base: 650, image: 'photo-1528735602780-2552fd46c7af', items: ['Chicken Club Sandwich', 'Grilled Chicken and Cheese', 'Tuna Melt Sandwich', 'Smoked Turkey and Swiss', 'Classic Egg Mayo Sandwich', 'Caprese Mozzarella Sandwich', 'Roast Beef Cheddar Sandwich', 'Crispy Chicken Sandwich'] },
-  { name: 'Burgers', slug: 'burgers', base: 850, image: 'photo-1568901346375-23c9450c58cd', items: ['Classic Beef Burger', 'Brew House Smash Burger', 'BBQ Bacon Beef Burger', 'Mushroom Swiss Burger', 'Crispy Chicken Burger', 'Spicy Zinger Burger', 'Grilled Chicken Burger', 'Black Bean Veggie Burger'] },
-  { name: 'Wraps and paninis', slug: 'wraps-and-paninis', base: 650, image: 'photo-1529258283598-8d6fe60b27f4', items: ['Chicken Caesar Wrap', 'Spicy Chicken Wrap', 'Grilled Vegetable Wrap', 'Chicken Pesto Panini', 'Three Cheese Panini', 'Turkey Avocado Panini', 'Falafel Hummus Wrap', 'BBQ Chicken Panini'] },
-  { name: 'Pasta', slug: 'pasta', base: 850, image: 'photo-1473093295043-cdd812d0e601', items: ['Chicken Alfredo Pasta', 'Penne Arrabbiata', 'Creamy Mushroom Fettuccine', 'Chicken Pesto Penne', 'Beef Lasagna', 'Macaroni and Cheese', 'Spaghetti Bolognese', 'Roasted Vegetable Pasta'] },
-  { name: 'Breakfast', slug: 'breakfast', base: 500, image: 'photo-1533089860892-a7c6f0a88666', items: ['Anda Paratha Breakfast Plate', 'Omelette and Toast', 'Avocado and Egg Toast', 'Fluffy Buttermilk Pancakes', 'French Toast with Fruit', 'Shakshuka with Sourdough', 'Granola Yogurt Bowl', 'Chicken Sausage Breakfast Roll'] },
-  { name: 'Desserts and bakery', slug: 'desserts-and-bakery', base: 250, image: 'photo-1578985545062-69928b1d9587', items: ['Chocolate Fudge Brownie', 'New York Cheesecake', 'Red Velvet Cake Slice', 'Butter Croissant', 'Almond Croissant', 'Cinnamon Roll', 'Blueberry Muffin', 'Chocolate Chip Cookie'] },
-  { name: 'Cold drinks and shakes', slug: 'cold-drinks-and-shakes', base: 350, image: 'photo-1544145945-f90425340c7e', items: ['Fresh Lemonade', 'Mint Margarita', 'Mango Lassi', 'Strawberry Milkshake', 'Chocolate Milkshake', 'Oreo Cookie Shake', 'Fresh Orange Juice', 'Mango Smoothie'] },
-  { name: 'Sides', slug: 'sides', base: 250, image: 'photo-1576107232684-1279f390859f', items: ['French Fries', 'Loaded Cheese Fries', 'Onion Rings', 'Chicken Nuggets', 'Mozzarella Sticks', 'Garlic Bread', 'Coleslaw', 'Side Garden Salad'] },
+  {
+    name: 'Tea & Chai',
+    slug: 'tea-and-chai',
+    base: 280,
+    image: 'photo-1571934811356-5cc061b6821f',
+    items: [
+      { name: 'Karak Chai', price: 280, description: 'Slow-brewed strong tea simmered with creamy milk and crushed cardamom.', imageUrl: 'https://images.unsplash.com/photo-1571934811356-5cc061b6821f?auto=format&fit=crop&w=900&q=80', featured: true },
+      { name: 'Kashmiri Pink Tea', price: 350, description: 'Velvety blush-pink chai finished with crushed pistachios and almonds.', imageUrl: 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=900&q=80', featured: false },
+      { name: 'Iced Matcha Latte', price: 680, description: 'Ceremonial Japanese green tea whisked over cold milk and ice.', imageUrl: 'https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=900&q=80', featured: false },
+    ],
+  },
+  {
+    name: 'Sandwiches & Toast',
+    slug: 'sandwiches-and-toast',
+    base: 720,
+    image: 'photo-1528735602780-2552fd46c7af',
+    items: [
+      { name: 'Chicken Club Sandwich', price: 790, description: 'Triple-decker toasted club with grilled chicken, egg, cheddar & house spread.', imageUrl: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=900&q=80', featured: true },
+      { name: 'Chicken Pesto Panini', price: 820, description: 'Pressed sourdough stuffed with basil pesto chicken and melted mozzarella.', imageUrl: 'https://images.unsplash.com/photo-1509722747041-616f39b57569?auto=format&fit=crop&w=900&q=80', featured: true },
+      { name: 'Grilled Chicken & Cheese Sandwich', price: 760, description: 'Warm artisan loaf layered with herb-grilled chicken and melted cheddar.', imageUrl: 'https://images.unsplash.com/photo-1550507992-eb63ffee0847?auto=format&fit=crop&w=900&q=80', featured: false },
+      { name: 'Smoked Turkey & Swiss Sandwich', price: 850, description: 'Toasted sourdough stacked with smoked turkey, Swiss cheese & Dijon mustard.', imageUrl: 'https://images.unsplash.com/photo-1553909489-cd47e0907980?auto=format&fit=crop&w=900&q=80', featured: false },
+      { name: 'Avocado & Egg Toast', price: 720, description: 'Toasted country sourdough topped with smashed avocado and poached eggs.', imageUrl: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=900&q=80', featured: false },
+    ],
+  },
+  {
+    name: 'Bakery & Pastries',
+    slug: 'bakery-and-pastries',
+    base: 380,
+    image: 'photo-1578985545062-69928b1d9587',
+    items: [
+      { name: 'Butter Croissant', price: 380, description: 'Flaky French-butter pastry baked golden fresh every morning.', imageUrl: '/images/hero-croissants.jpg', featured: true },
+      { name: 'Almond Croissant', price: 450, description: 'Twice-baked croissant filled with sweet almond frangipane and toasted flakes.', imageUrl: 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=900&q=80', featured: false },
+      { name: 'Chocolate Fudge Brownie', price: 420, description: 'Warm gooey dark-chocolate brownie with a crackly fudgy top.', imageUrl: 'https://images.unsplash.com/photo-1564355808539-22fda35bed7e?auto=format&fit=crop&w=900&q=80', featured: true },
+      { name: 'New York Cheesecake', price: 580, description: 'Silky baked vanilla cheesecake on a buttery biscuit crust.', imageUrl: 'https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=900&q=80', featured: false },
+    ],
+  },
 ];
 
 const localCoffeeImage = name => {
@@ -129,7 +109,7 @@ const localCoffeeImage = name => {
   return '';
 };
 const imageUrl = (photo, name = '') => localCoffeeImage(name) || `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=900&q=80`;
-const legacySlugs = ['coffee', 'espresso', 'tea', 'matcha', 'cold-drinks', 'smoothies', 'breakfast', 'bakery', 'sandwiches', 'salads', 'desserts', 'kids', 'retail'];
+const legacySlugs = ['ramen-and-asian', 'milk-based-coffee', 'sandwiches-and-burgers', 'breakfast-and-sides', 'bakery-and-desserts', 'coolers-and-shakes', 'burgers', 'wraps-and-paninis', 'pasta', 'sides', 'cold-drinks-and-shakes', 'desserts-and-bakery', 'coffee', 'espresso', 'tea', 'matcha', 'cold-drinks', 'smoothies', 'breakfast', 'bakery', 'sandwiches', 'salads', 'desserts', 'kids', 'retail'];
 
 async function seed() {
   if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {

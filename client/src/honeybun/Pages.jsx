@@ -93,7 +93,7 @@ export function HoneybunMenuPage() {
                 type="search"
                 value={menuQuery}
                 onChange={(e) => setMenuQuery(e.target.value)}
-                placeholder="Search espresso, iced latte, ramen, croissants…"
+                placeholder="Search espresso, iced latte, sandwich, croissants…"
                 className="hb-menu-search-input"
               />
               {menuQuery && (
@@ -117,7 +117,7 @@ export function HoneybunMenuPage() {
           {filteredCategories.length === 0 ? (
             <div className="hb-card hb-menu-empty-card">
               <h2 className="hb-h3">Nothing matched &ldquo;{menuQuery}&rdquo;</h2>
-              <p className="hb-muted">Try searching for latte, espresso, ramen, chai, or croissant.</p>
+              <p className="hb-muted">Try searching for latte, espresso, sandwich, chai, or croissant.</p>
               <DoodleButton shape="ticket" tone="cherry" compact onClick={() => setMenuQuery('')}>
                 Clear search
               </DoodleButton>
