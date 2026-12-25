@@ -56,6 +56,7 @@ export function numberToUrduWords(rawNum) {
 
 const ENGLISH_CAFE_PHRASES_TO_URDU = [
   [/\bbrew\s*house\b/gi, 'برِیو ہاؤس'],
+  [/\bcaf[eé]\b/gi, 'کَیفے'],
   [/\bmm\s*alam\b/gi, 'ایم، ایم عالم'],
   [/\bgulberg\s*(?:iii|3|three)\b/gi, 'گُلبرگ تھری'],
   [/\bgulberg\b/gi, 'گُلبرگ'],
@@ -109,6 +110,12 @@ const URDU_PHONETIC_FIXES = [
   [/الحمد\s*للہ|الحمدللہ/g, 'الحمدُ للہ'],
 
   // Compound loanwords & ambiguous Urdu homographs (aerab prevents tweaked/wrong words!)
+  [/کافے|کافہ/g, 'کَیفے'],
+  [/کیفے/g, 'کَیفے'],
+  [/شادی\s+شادی/g, 'خوب رونق'],
+  [/آپ\s+کو\s+کچھ\s+پینے\s+کو\s+دل\s+کر\s+رہا/g, 'آپ کا کچھ پینے کا دل کر رہا'],
+  [/آپ\s+کو\s+کچھ\s+کھانے\s+کو\s+دل\s+کر\s+رہا/g, 'آپ کا کچھ کھانے کا دل کر رہا'],
+  [/بریو\s+ہاوس/g, 'برِیو ہاؤس'],
   [/پاسورڈ/g, 'پاس وَرڈ'],
   [/اوٹ\s+ملک/g, 'اوٹ مِلک'],
   [/آلمنڈ\s+ملک/g, 'آلمنڈ مِلک'],
@@ -142,11 +149,34 @@ const URDU_PHONETIC_FIXES = [
 ];
 
 /**
+ * Normalizes LLM-generated Urdu text for BOTH visual chat bubbles and TTS:
+ * fixes common LLM typos/calques (`کافے` -> `کیفے`, `شادی شادی` -> `خوب رونق`),
+ * Arabic->Urdu codepoints, awkward grammar, and removes any stray Devanagari.
+ */
+export function normalizeUrduDisplayText(raw) {
+  return String(raw || '')
+    .replace(/[\u0900-\u097F]+/g, '')
+    .replace(/ك/g, 'ک')
+    .replace(/ي/g, 'ی')
+    .replace(/ى/g, 'ی')
+    .replace(/ة/g, 'ہ')
+    .replace(/کافے|کافہ/g, 'کیفے')
+    .replace(/شادی\s+شادی/g, 'خوب رونق')
+    .replace(/آپ\s+کو\s+کچھ\s+پینے\s+کو\s+دل\s+کر\s+رہا/g, 'آپ کا کچھ پینے کا دل کر رہا')
+    .replace(/آپ\s+کو\s+کچھ\s+کھانے\s+کو\s+دل\s+کر\s+رہا/g, 'آپ کا کچھ کھانے کا دل کر رہا')
+    .replace(/بریو\s+ہاوس/g, 'بریو ہاؤس')
+    .replace(/پاسورڈ/g, 'پاس ورڈ')
+    .replace(/کرواساں/g, 'کروسانٹ')
+    .replace(/آئسڈ/g, 'آئس')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
  * Refines Pakistani Urdu text for ultra-clear, natural neural TTS articulation.
  */
 export function refineUrduForTts(raw) {
-  let out = String(raw || '')
-    .replace(/[\u0900-\u097F]+/g, '')
+  let out = normalizeUrduDisplayText(raw)
     .replace(/\*\*(.*?)\*\*/g, '$1')
     .replace(/\*(.*?)\*/g, '$1')
     .replace(/__(.*?)__/g, '$1')
