@@ -22,7 +22,15 @@ const inputItemSchema = z.object({
   addOn: z.string().max(60).optional(),
   itemNote: z.string().max(300).optional(),
 }).strict();
-const tableNumberSchema = z.union([z.literal(null), z.coerce.number().int().positive()]).optional();
+const strictPositiveInt = (max = 1000) => z.preprocess(
+  value => {
+    if (typeof value === 'boolean') return NaN;
+    if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+    return value;
+  },
+  z.number().int().positive().max(max),
+);
+const tableNumberSchema = z.union([z.literal(null), strictPositiveInt(1000)]).optional();
 const phoneSchema = z.string().trim().max(40).refine(value => value === '' || /^[+0-9 ()-]{7,20}$/.test(value), 'Enter a valid phone number');
 const customerOrderSchema = z.object({
   customerName: z.string().trim().min(1).max(120),
@@ -61,7 +69,7 @@ const editSchema = z.object({
   tableNumber: tableNumberSchema,
   orderNote: z.string().max(500).optional(),
   items: z.array(inputItemSchema).min(1).max(50).optional(),
-}).strict();
+}).strict().refine(data => Object.keys(data).length > 0, 'At least one field is required to update an order');
 const statusSchema = z.object({ status: z.enum(['received', 'preparing', 'ready', 'served', 'cancelled']) }).strict();
 const patchSchema = z.union([statusSchema, editSchema]);
 const transitions = { received: ['preparing', 'cancelled'], preparing: ['ready', 'cancelled'], ready: ['served', 'cancelled'], served: [], cancelled: [] };
@@ -398,8 +406,10 @@ router.get('/:id', asyncHandler(async (req, res) => {
 router.get('/', requireRole('owner', 'manager', 'cashier', 'kitchen'), asyncHandler(async (req, res) => {
   const params = [];
   let where = '';
-  if (typeof req.query.status === 'string' && req.query.status !== 'all') {
-    if (!['received', 'preparing', 'ready', 'served', 'cancelled'].includes(req.query.status)) throw new HttpError(400, 'Invalid status filter');
+  if (req.query.status !== undefined && req.query.status !== '' && req.query.status !== 'all') {
+    if (typeof req.query.status !== 'string' || !['received', 'preparing', 'ready', 'served', 'cancelled'].includes(req.query.status)) {
+      throw new HttpError(400, 'Invalid status filter');
+    }
     where = 'WHERE status = ?';
     params.push(req.query.status);
   }
@@ -524,6 +534,10 @@ router.patch('/:id', requireRole('owner', 'manager', 'cashier', 'kitchen'), vali
   if (io) {
     if (oldPhone && oldPhone !== nextPhone) io.to('staff').emit('customer:updated', { phone: oldPhone });
     if (nextPhone) io.to('staff').emit('customer:updated', { phone: nextPhone });
+    if (found.order.table_number !== refreshed.order.table_number) {
+      if (found.order.table_number) io.to('staff').emit('table:updated', { tableNumber: found.order.table_number, reason: 'order_moved' });
+      if (refreshed.order.table_number) io.to('staff').emit('table:updated', { tableNumber: refreshed.order.table_number, reason: 'order_moved' });
+    }
   }
   res.json({ order: staffOrderDto(refreshed.order, refreshed.items) });
 }));

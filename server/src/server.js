@@ -17,6 +17,8 @@ try {
   const sessionMiddleware = createSessionMiddleware();
   const app = createApp(sessionMiddleware);
   const httpServer = createServer(app);
+  httpServer.requestTimeout = 30000;
+  httpServer.headersTimeout = 15000;
   const io = new SocketServer(httpServer, {
     cors: {
       credentials: true,
@@ -123,6 +125,13 @@ try {
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('unhandledRejection', reason => {
+    console.error('Unhandled Promise rejection:', reason);
+  });
+  process.on('uncaughtException', error => {
+    console.error('Uncaught exception:', error);
+    shutdown('UNCAUGHT_EXCEPTION');
+  });
 } catch (error) {
   console.error('Server startup failed:', error);
   process.exit(1);

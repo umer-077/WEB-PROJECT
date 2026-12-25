@@ -71,9 +71,10 @@ export function hasConfiguredStaffPasswords() {
 }
 
 export function authenticateStaffCredentials(rawEmail, rawPassword) {
-  const email = String(rawEmail || '').trim().toLowerCase();
-  const password = String(rawPassword || '').trim();
-  if (!email || !password) return null;
+  if (typeof rawEmail !== 'string' || typeof rawPassword !== 'string') return null;
+  const email = rawEmail.trim().toLowerCase();
+  const password = rawPassword.trim();
+  if (!email || !password || email.length > 254 || password.length > 200) return null;
 
   const account = getStaffDirectory()[email];
   if (!account || !account.password) return null;

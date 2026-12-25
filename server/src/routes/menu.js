@@ -159,10 +159,15 @@ router.get('/', asyncHandler(async (req, res) => {
   let rawItems = [];
   if (search) {
     // Primary search via MongoDB text index on { name: 'text', description: 'text' }
-    rawItems = await MenuItem.find({ ...itemFilter, $text: { $search: search } })
-      .populate('category', 'name slug')
-      .sort({ score: { $meta: 'textScore' }, sortOrder: 1, name: 1 })
-      .lean();
+    // Gracefully falls back to regex if text index has not been created yet on a fresh database
+    try {
+      rawItems = await MenuItem.find({ ...itemFilter, $text: { $search: search } })
+        .populate('category', 'name slug')
+        .sort({ score: { $meta: 'textScore' }, sortOrder: 1, name: 1 })
+        .lean();
+    } catch {
+      rawItems = [];
+    }
     if (rawItems.length === 0) {
       const partial = new RegExp(escapeRegex(search), 'i');
       rawItems = await MenuItem.find({ ...itemFilter, $or: [{ name: partial }, { description: partial }] })

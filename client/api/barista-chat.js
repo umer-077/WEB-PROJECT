@@ -795,8 +795,8 @@ export default async function handler(req, res) {
   } = parsedBody;
 
   const wantsSse = Boolean(stream) || String(req.headers?.accept || '').includes('text/event-stream');
-  const safeMenu = Array.isArray(menuSummary) ? menuSummary : [];
-  const cleanUserMessage = String(message || '').trim().slice(0, 420);
+  const safeMenu = Array.isArray(menuSummary) ? menuSummary.slice(0, 120) : [];
+  const cleanUserMessage = typeof message === 'string' ? message.trim().slice(0, 420) : '';
 
   const sendInstant = (payload) => {
     if (wantsSse) {

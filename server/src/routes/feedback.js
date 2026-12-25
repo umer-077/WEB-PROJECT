@@ -10,8 +10,17 @@ import { normalizePhone } from '../utils/phone.js';
 const router = Router();
 const staff = requireRole('owner', 'manager');
 
+const strictRating = z.preprocess(
+  value => {
+    if (typeof value === 'boolean') return NaN;
+    if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+    return value;
+  },
+  z.number().int().min(1).max(5),
+);
+
 const createFeedbackSchema = z.object({
-  rating: z.coerce.number().int().min(1).max(5),
+  rating: strictRating,
   comment: z.string().trim().min(2).max(1000),
   customerName: z.string().trim().max(120).optional().default(''),
   phone: z.string().trim().max(40).optional().default(''),

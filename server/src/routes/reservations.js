@@ -14,18 +14,19 @@ const router = Router();
 const managers = requireRole('owner', 'manager', 'cashier');
 const activeReservationStatuses = ['pending', 'confirmed', 'seated'];
 
+const validTimeSchema = z.string().regex(/^\d{2}:\d{2}$/).refine(val => Number.isFinite(minutesFromTime(val)), 'Expected a valid 24-hour HH:MM time');
 const availabilitySchema = z.object({ date: z.string().refine(validDate, 'Expected a valid YYYY-MM-DD date'), guests: z.number().int().min(1).max(30), area: z.string().max(60).optional() }).strict();
 const bookingSchema = z.object({
   name: z.string().min(1).max(120),
   phone: z.string().min(1).max(40),
   date: z.string().refine(validDate),
-  time: z.string().regex(/^\d{2}:\d{2}$/),
+  time: validTimeSchema,
   guests: z.number().int().min(1).max(30),
   area: z.union([z.string().max(60), z.null()]).optional().transform(value => value || ''),
-  preferredTable: z.number().int().positive().nullable().optional(),
+  preferredTable: z.number().int().positive().max(1000).nullable().optional(),
   note: z.string().max(500).optional().default(''),
 }).strict();
-const blockSchema = z.object({ date: z.string().refine(validDate), startTime: z.string().regex(/^\d{2}:\d{2}$/), endTime: z.string().regex(/^\d{2}:\d{2}$/), area: z.string().max(60).optional().default(''), reason: z.string().max(250).optional().default('') }).strict();
+const blockSchema = z.object({ date: z.string().refine(validDate), startTime: validTimeSchema, endTime: validTimeSchema, area: z.string().max(60).optional().default(''), reason: z.string().max(250).optional().default('') }).strict();
 
 function normalizeStatus(status) {
   if (!status) return undefined;
@@ -125,7 +126,8 @@ router.post('/availability', validateBody(availabilitySchema), asyncHandler(asyn
   res.json({ slots: await calculateSlots(req.body) });
 }));
 router.get('/availability', asyncHandler(async (req, res) => {
-  const parsed = availabilitySchema.safeParse({ date: req.query.date, guests: Number(req.query.guests), ...(req.query.area ? { area: req.query.area } : {}) });
+  const area = typeof req.query.area === 'string' && req.query.area.trim() ? req.query.area.trim() : undefined;
+  const parsed = availabilitySchema.safeParse({ date: req.query.date, guests: Number(req.query.guests), ...(area ? { area } : {}) });
   if (!parsed.success) throw new HttpError(400, 'Invalid availability query', parsed.error.flatten());
   res.json({ slots: await calculateSlots(parsed.data) });
 }));
@@ -183,12 +185,13 @@ router.post('/', validateBody(bookingSchema), asyncHandler(async (req, res) => {
 router.get('/', managers, asyncHandler(async (req, res) => {
   const clauses = [];
   const params = [];
-  if (req.query.date !== undefined) {
-    if (!validDate(req.query.date)) throw new HttpError(400, 'Invalid date filter');
+  if (req.query.date !== undefined && req.query.date !== '') {
+    if (typeof req.query.date !== 'string' || !validDate(req.query.date)) throw new HttpError(400, 'Invalid date filter');
     clauses.push('reservation_date = ?');
     params.push(req.query.date);
   }
-  if (req.query.status !== undefined) {
+  if (req.query.status !== undefined && req.query.status !== '' && req.query.status !== 'all') {
+    if (typeof req.query.status !== 'string') throw new HttpError(400, 'Invalid status filter');
     const st = normalizeStatus(req.query.status);
     if (!['pending', 'confirmed', 'seated', 'cancelled', 'no-show'].includes(st)) throw new HttpError(400, 'Invalid status filter');
     clauses.push('status = ?');
@@ -200,13 +203,14 @@ router.get('/', managers, asyncHandler(async (req, res) => {
 }));
 
 router.get('/closed-blocks', managers, asyncHandler(async (req, res) => {
-  if (req.query.date !== undefined) {
+  if (req.query.date !== undefined && req.query.date !== '') {
     if (typeof req.query.date !== 'string' || !validDate(req.query.date)) {
       throw new HttpError(400, 'Invalid date filter');
     }
   }
-  const rows = req.query.date
-    ? await query('SELECT * FROM closed_time_blocks WHERE block_date = ? ORDER BY block_date ASC, start_time ASC', [req.query.date])
+  const dateFilter = typeof req.query.date === 'string' && req.query.date ? req.query.date : null;
+  const rows = dateFilter
+    ? await query('SELECT * FROM closed_time_blocks WHERE block_date = ? ORDER BY block_date ASC, start_time ASC', [dateFilter])
     : await query('SELECT * FROM closed_time_blocks ORDER BY block_date ASC, start_time ASC');
   res.json({ blocks: rows.map(b => ({ id: String(b.id), date: formatSqlDate(b.block_date), startTime: b.start_time, endTime: b.end_time, area: b.area, reason: b.reason })) });
 }));
@@ -256,12 +260,12 @@ router.patch('/:id', managers, validateBody(z.object({
   name: z.string().min(1).max(120).optional(),
   phone: z.string().min(1).max(40).optional(),
   date: z.string().refine(validDate).optional(),
-  time: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  time: validTimeSchema.optional(),
   guests: z.number().int().min(1).max(30).optional(),
   area: z.string().max(60).optional(),
-  preferredTable: z.number().int().positive().nullable().optional(),
+  preferredTable: z.number().int().positive().max(1000).nullable().optional(),
   note: z.string().max(500).optional(),
-}).strict()), asyncHandler(async (req, res) => {
+}).strict().refine(data => Object.keys(data).length > 0, 'At least one field is required')), asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(400, 'Invalid reservation id');
   const peekRows = await query('SELECT reservation_date FROM reservations WHERE id = ? LIMIT 1', [id]);
@@ -323,7 +327,13 @@ router.delete('/:id', managers, asyncHandler(async (req, res) => {
   const result = await query("UPDATE reservations SET status = 'cancelled' WHERE id = ?", [id]);
   if (!result.affectedRows) throw new HttpError(404, 'Reservation not found');
   const rows = await query('SELECT * FROM reservations WHERE id = ?', [id]);
-  res.json({ reservation: reservationDto(rows[0]) });
+  const dto = reservationDto(rows[0]);
+  const io = req.app.get('io');
+  if (io) {
+    io.to('staff').emit('reservation:updated', { reservation: dto });
+    if (dto.preferredTable) io.to('staff').emit('table:updated', { tableNumber: dto.preferredTable, reason: 'reservation_cancelled' });
+  }
+  res.json({ reservation: dto });
 }));
 
 export default router;

@@ -113,8 +113,9 @@ async function exportCustomers(res) {
 
 // Public non-PII 6-cup digital loyalty stamp check (returns stamp count only, never guest PII)
 router.get('/loyalty', asyncHandler(async (req, res) => {
-  const phone = normalizePhone(req.query.phone);
-  if (!phone || phone.length < 7) return res.json({ found: false, visits: 0, stamps: 0, target: 6, freeRewardReady: false });
+  const rawPhone = typeof req.query.phone === 'string' ? req.query.phone : '';
+  const phone = normalizePhone(rawPhone);
+  if (!phone || phone.replace(/\D/g, '').length < 7) return res.json({ found: false, visits: 0, stamps: 0, target: 6, freeRewardReady: false });
   const rows = await query('SELECT visits FROM customers WHERE phone = ? LIMIT 1', [phone]);
   const visits = Number(rows[0]?.visits || 0);
   const target = 6;
@@ -140,8 +141,9 @@ router.get('/', staff, asyncHandler(async (req, res) => {
   let where = '';
   const params = [];
   if (search) {
-    const like = `%${search}%`;
-    where = 'WHERE name LIKE ? OR phone LIKE ? OR email LIKE ? OR CAST(tags_json AS CHAR) LIKE ?';
+    const escaped = search.replace(/[\\%_]/g, ch => `\\${ch}`);
+    const like = `%${escaped}%`;
+    where = "WHERE name LIKE ? ESCAPE '\\\\' OR phone LIKE ? ESCAPE '\\\\' OR email LIKE ? ESCAPE '\\\\' OR CAST(tags_json AS CHAR) LIKE ? ESCAPE '\\\\'";
     params.push(like, like, like, like);
   }
 
@@ -174,7 +176,7 @@ router.get('/:id', staff, asyncHandler(async (req, res) => {
 
 router.post('/', staff, validateBody(customerSchema), asyncHandler(async (req, res) => {
   const phone = normalizePhone(req.body.phone);
-  if (!phone) throw new HttpError(400, 'Enter a valid phone number');
+  if (!phone || phone.replace(/\D/g, '').length < 7) throw new HttpError(400, 'Enter a valid phone number');
   try {
     const result = await query(
       'INSERT INTO customers (name, phone, email, notes, tags_json, favorite_items_json) VALUES (?, ?, ?, ?, ?, ?)',
@@ -206,7 +208,7 @@ router.patch('/:id', staff, validateBody(customerSchema.partial()), asyncHandler
   if (req.body.name !== undefined) { sets.push('name = ?'); params.push(req.body.name); }
   if (req.body.phone !== undefined) {
     const phone = normalizePhone(req.body.phone);
-    if (!phone) throw new HttpError(400, 'Enter a valid phone number');
+    if (!phone || phone.replace(/\D/g, '').length < 7) throw new HttpError(400, 'Enter a valid phone number');
     sets.push('phone = ?');
     params.push(phone);
   }

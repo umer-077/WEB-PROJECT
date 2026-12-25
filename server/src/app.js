@@ -1,7 +1,9 @@
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import mongoose from 'mongoose';
 import { rateLimit } from 'express-rate-limit';
+import { query } from './config/mysql.js';
 import { HttpError } from './utils/errors.js';
 import { createCsrfOriginGuard, sanitizeRequest } from './middleware/security.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
@@ -38,7 +40,7 @@ export function createApp(sessionMiddleware) {
   const allowedOrigins = getAllowedOrigins();
   app.disable('x-powered-by');
   app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
   app.use(cors({
     credentials: true,
@@ -60,12 +62,28 @@ export function createApp(sessionMiddleware) {
     return `${ip}:t:${String(table)}`;
   };
 
-  app.get('/health', (req, res) => res.json({ status: 'ok' }));
+  app.get('/health', (req, res) => res.json({ status: 'ok', uptimeSeconds: Math.round(process.uptime()) }));
+  app.get('/health/ready', async (req, res) => {
+    const mongoOk = mongoose.connection.readyState === 1;
+    let mysqlOk = false;
+    try {
+      await query('SELECT 1 AS ok');
+      mysqlOk = true;
+    } catch {
+      mysqlOk = false;
+    }
+    const ok = mongoOk && mysqlOk;
+    res.status(ok ? 200 : 503).json({ status: ok ? 'ready' : 'degraded', mongo: mongoOk, mysql: mysqlOk });
+  });
   app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many login attempts; try again later' } }));
   app.post('/api/orders', rateLimit({ windowMs: 15 * 60 * 1000, limit: 25, keyGenerator: tableScopedKey, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many orders from this table; please wait a moment' } }));
+  app.get('/api/reservations/availability', rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false }));
   app.post('/api/reservations/availability', rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false }));
   app.post('/api/reservations', rateLimit({ windowMs: 15 * 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false }));
+  app.get('/api/tables/verify/:tableNumber', rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many table verification attempts; please wait a moment' } }));
+  app.get('/api/customers/loyalty', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many loyalty lookups; please wait a moment' } }));
+  app.get('/api/tts/stream', rateLimit({ windowMs: 15 * 60 * 1000, limit: 90, standardHeaders: true, legacyHeaders: false, message: { error: 'Voice rate limit reached; please try again shortly' } }));
   app.post('/api/service-requests', rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, keyGenerator: tableScopedKey, standardHeaders: true, legacyHeaders: false, message: { error: 'Alert already sent for this table; our team is on the way' } }));
   app.post('/api/feedback', rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, keyGenerator: tableScopedKey, standardHeaders: true, legacyHeaders: false }));
 

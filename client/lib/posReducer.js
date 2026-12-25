@@ -329,14 +329,20 @@ function stamp(state, patch) {
   };
 }
 
+function clampText(val, maxLen) {
+  if (typeof val !== 'string') return '';
+  return val.trim().slice(0, maxLen);
+}
+
 function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) {
   const normSource = String(source || 'NFC').toUpperCase() === 'POS' || String(source || '').toLowerCase() === 'cashier'
     ? 'POS'
     : 'NFC';
+  const safeActor = clampText(actorName, 80) || 'Cashier';
 
   // 1. Idempotency Guard — double-taps with same idempotencyKey or orderId NEVER create duplicate orders or KOTs!
-  const idempotencyKey = String(order.idempotencyKey || '').trim();
-  const candidateId = String(order.id || order._id || '').trim();
+  const idempotencyKey = clampText(order.idempotencyKey, 120);
+  const candidateId = clampText(String(order.id || order._id || ''), 80);
   if (idempotencyKey && state.orders.some((o) => o.idempotencyKey && o.idempotencyKey === idempotencyKey)) {
     return state;
   }
@@ -345,7 +351,7 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
   }
 
   const rawTableNum = Number(order.tableNumber);
-  const tableNumber = rawTableNum >= 1 && rawTableNum <= 12 ? rawTableNum : 0;
+  const tableNumber = Number.isInteger(rawTableNum) && rawTableNum >= 1 && rawTableNum <= 12 ? rawTableNum : 0;
   const existingTable = tableNumber > 0 ? state.tables.find((t) => t.tableNumber === tableNumber) : null;
 
   // 2. Group active unpaid orders for the same table under one open `tableSessionId` (Table Tab)
@@ -354,20 +360,22 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
     : `TAB-COUNTER-${Date.now().toString(36)}`;
 
   const guestName =
-    String(order.customerName || order.guestName || '').trim()
+    clampText(order.customerName, 120)
+    || clampText(order.guestName, 120)
     || existingTable?.guestName
     || (tableNumber > 0 ? `Table ${formatTableCode(tableNumber)} Guest` : 'Walk-in Guest');
-  const guestPhone = String(order.phone || order.guestPhone || existingTable?.guestPhone || '').trim();
+  const guestPhone = clampText(order.phone, 40) || clampText(order.guestPhone, 40) || existingTable?.guestPhone || '';
   const orderId = candidateId || `${normSource.toLowerCase()}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
 
   const seq = Number(state.nextOrderSeq) || 101;
   const checkSeq = Number(state.nextCheckSeq) || 1001;
-  const rawNum = String(order.orderNumber || `BH-${seq}`);
+  const suppliedNum = clampText(order.orderNumber, 24);
+  const rawNum = /^#?[A-Za-z0-9-]{2,24}$/.test(suppliedNum) ? suppliedNum : `BH-${seq}`;
   const formattedNumber = rawNum.startsWith('#') ? rawNum : `#${rawNum}`;
   const kotNumber = `KOT-${seq}`;
 
   // 3. Server-side authoritative pricing (NEVER trust client-sent prices!)
-  const normalizedItems = (order.items || []).map((line) => {
+  const normalizedItems = (Array.isArray(order.items) ? order.items.slice(0, 50) : []).map((line) => {
     const priced = computeAuthoritativeLine(line);
     return {
       ...priced,
@@ -385,7 +393,11 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
   const gstRate = paidNow ? gstRateForPayment(preferredPay) : null;
   const gstAmount = paidNow ? Math.round((subtotal * gstRate) / 100) : 0;
   const grandTotal = paidNow ? subtotal + gstAmount : subtotal;
-  const createdAt = order.createdAt || new Date().toISOString();
+  const parsedCreatedAt = normSource === 'POS' && typeof order.createdAt === 'string' && !Number.isNaN(Date.parse(order.createdAt))
+    ? new Date(order.createdAt).toISOString()
+    : new Date().toISOString();
+  const createdAt = parsedCreatedAt;
+  const safeOrderNote = clampText(order.orderNote, 500);
 
   // 4. Auto-register / update Guest in CRM
   const cleanGuestPhone = canonicalPhoneDigits(guestPhone);
@@ -416,7 +428,7 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
       seatedTable: tableNumber > 0 ? tableNumber : g.seatedTable,
       lastVisit: tableNumber > 0 ? 'Seated now' : 'Counter order',
       usualOrder: topItemsSummary,
-      note: order.orderNote ? `Note (${formattedNumber}): "${order.orderNote}" · ${g.note}` : g.note,
+      note: safeOrderNote ? `Note (${formattedNumber}): "${safeOrderNote}" · ${g.note}`.slice(0, 600) : g.note,
     };
   } else {
     crmGuestId = `guest-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 4)}`;
@@ -429,10 +441,10 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
       seatedTable: tableNumber > 0 ? tableNumber : null,
       lastVisit: tableNumber > 0 ? 'Seated now' : 'Counter order',
       usualOrder: topItemsSummary,
-      note: order.orderNote
-        ? `Order ${formattedNumber}: "${order.orderNote}"`
+      note: safeOrderNote
+        ? `Order ${formattedNumber}: "${safeOrderNote}"`.slice(0, 600)
         : normSource === 'POS'
-          ? `Punched by ${actorName || 'Cashier'} for ${formatTableCode(tableNumber)}.`
+          ? `Punched by ${safeActor} for ${formatTableCode(tableNumber)}.`
           : `Placed live NFC order at ${formatTableCode(tableNumber)}.`,
       compSentCount: 0,
       vipDiscountActive: false,
@@ -464,7 +476,9 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
   //    POS -> starts at PREPARING (immediately fires KOT and deducts stock once)
   const initialStatus = normSource === 'POS' ? 'PREPARING' : 'PENDING';
   const checkNumber = paidNow ? `GC-${checkSeq}` : null;
-  const assignedWaiter = String(order.assignedWaiter || existingTable?.assignedWaiter || '');
+  const assignedWaiter = normSource === 'POS'
+    ? (clampText(order.assignedWaiter, 80) || existingTable?.assignedWaiter || '')
+    : (existingTable?.assignedWaiter || '');
 
   const posOrder = {
     id: orderId,
@@ -484,10 +498,10 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
     status: initialStatus,
     stage: statusToLegacyStage(initialStatus),
     cashierApproved: normSource === 'POS',
-    approvedBy: normSource === 'POS' ? (actorName || 'Cashier') : '',
+    approvedBy: normSource === 'POS' ? safeActor : '',
     kotFired: normSource === 'POS',
     inventoryDeducted: normSource === 'POS',
-    pinned: Boolean(order.pinned),
+    pinned: normSource === 'POS' && Boolean(order.pinned),
     assignedWaiter,
     paid: paidNow,
     paymentMethod: preferredPay,
@@ -496,8 +510,8 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
     subtotal,
     grandTotal,
     total: grandTotal, // backwards compatibility
-    orderNote: String(order.orderNote || '').trim(),
-    punchedBy: normSource === 'POS' ? (actorName || 'Cashier') : 'NFC Menu',
+    orderNote: safeOrderNote,
+    punchedBy: normSource === 'POS' ? safeActor : 'NFC Menu',
     isNewNfc: normSource === 'NFC',
     createdAt,
     updatedAt: createdAt,
@@ -737,6 +751,7 @@ export function applyPosAction(prevState, action, payload = {}) {
       const num = Math.max(1, Math.min(12, Number(payload.tableNumber) || 5));
       const cleanType = payload.requestType === 'bill' ? 'bill' : 'waiter';
       const nowIso = new Date().toISOString();
+      const safeGuestName = clampText(payload.guestName, 120);
       const targetTable = state.tables.find((t) => t.tableNumber === num);
       const isNewSession = Boolean(targetTable && !targetTable.tableSessionId);
       const nextTables = state.tables.map((t) => {
@@ -745,7 +760,7 @@ export function applyPosAction(prevState, action, payload = {}) {
           ...t,
           occupied: true,
           tableSessionId: t.tableSessionId || `TAB-${formatTableCode(num)}-${Date.now().toString(36)}`,
-          guestName: String(payload.guestName || '').trim() || t.guestName || `Table ${formatTableCode(num)} Guest`,
+          guestName: safeGuestName || t.guestName || `Table ${formatTableCode(num)} Guest`,
           guestCount: Math.max(t.guestCount || 0, 2),
           seatedAt: t.seatedAt || nowIso,
           alert: cleanType,
@@ -783,7 +798,7 @@ export function applyPosAction(prevState, action, payload = {}) {
     }
 
     case 'assign_waiter': {
-      const waiterName = String(payload.waiterName || '');
+      const waiterName = clampText(payload.waiterName, 80);
       let targetTable = 0;
       let matched = false;
       const nextOrders = state.orders.map((o) => {
@@ -1167,6 +1182,7 @@ export function applyPosAction(prevState, action, payload = {}) {
       const table = state.tables.find((t) => t.tableNumber === num);
       if (!table) return state;
       const summary = getTableSummary(state, table);
+      if (!table.occupied && summary.unpaidOrders.length === 0 && !table.alert) return state;
       const cleanPay = normalizePaymentLabel(payload.paymentMethod || 'Cash');
       const paidAt = new Date().toISOString();
       const gstRate = gstRateForPayment(cleanPay);
@@ -1405,7 +1421,7 @@ export function applyPosAction(prevState, action, payload = {}) {
 
     case 'adjust_stock': {
       const change = Number(payload.delta);
-      if (!Number.isFinite(change) || change <= 0) return state;
+      if (!Number.isFinite(change) || change <= 0 || change > 100000) return state;
       const type = payload.type === 'out' ? 'out' : 'in';
       const nowIso = new Date().toISOString();
       let targetItem = null;
@@ -1434,8 +1450,8 @@ export function applyPosAction(prevState, action, payload = {}) {
         type,
         delta: actualSignedDelta,
         resultingQty: targetItem.quantity,
-        actor: payload.actor || 'Manager',
-        note: String(payload.note || '').trim() || (type === 'out' ? 'Manual stock out / wastage' : 'Supplier stock delivery'),
+        actor: clampText(payload.actor, 80) || 'Manager',
+        note: clampText(payload.note, 240) || (type === 'out' ? 'Manual stock out / wastage' : 'Supplier stock delivery'),
         manual: true,
         cashflowId: cfId,
         restockCost,
@@ -1509,21 +1525,25 @@ export function applyPosAction(prevState, action, payload = {}) {
     }
 
     case 'add_stock_item': {
-      const cleanName = String(payload.name || '').trim();
+      const cleanName = clampText(payload.name, 120);
       if (!cleanName) return state;
       if ((state.stock || []).some((s) => s.name.toLowerCase() === cleanName.toLowerCase())) {
         return state;
       }
       const nowIso = new Date().toISOString();
-      const qty = Math.max(0, Number(payload.quantity) || 0);
-      const cost = Math.max(0, Number(payload.unitCost) || 0);
+      const rawQty = Number(payload.quantity);
+      const qty = Number.isFinite(rawQty) ? Math.max(0, Math.min(100000, Number(rawQty.toFixed(2)))) : 0;
+      const rawCost = Number(payload.unitCost);
+      const cost = Number.isFinite(rawCost) ? Math.max(0, Math.min(1000000, Math.round(rawCost))) : 0;
+      const rawMin = Number(payload.minLevel);
+      const minLevel = Number.isFinite(rawMin) ? Math.max(1, Math.min(100000, Number(rawMin.toFixed(2)))) : 5;
       const newItem = {
         id: `stk-${Date.now().toString(36)}`,
         name: cleanName,
-        category: payload.category || 'Coffee & Beans',
+        category: clampText(payload.category, 60) || 'Coffee & Beans',
         quantity: qty,
-        unit: String(payload.unit || 'pcs').trim() || 'pcs',
-        minLevel: Math.max(1, Number(payload.minLevel) || 5),
+        unit: clampText(payload.unit, 24) || 'pcs',
+        minLevel,
         unitCost: cost,
         updatedAt: nowIso,
       };

@@ -3,14 +3,20 @@ import mysql from 'mysql2/promise';
 let pool = null;
 
 function buildMysqlConfig() {
+  const shared = {
+    waitForConnections: true,
+    connectionLimit: Number(process.env.MYSQL_POOL_LIMIT || 10),
+    queueLimit: 0,
+    decimalNumbers: true,
+    timezone: 'Z',
+    connectTimeout: Number(process.env.MYSQL_CONNECT_TIMEOUT_MS || 10000),
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
+  };
   if (process.env.MYSQL_URL) {
     return {
       uri: process.env.MYSQL_URL,
-      waitForConnections: true,
-      connectionLimit: Number(process.env.MYSQL_POOL_LIMIT || 10),
-      queueLimit: 0,
-      decimalNumbers: true,
-      timezone: 'Z',
+      ...shared,
     };
   }
   return {
@@ -19,11 +25,7 @@ function buildMysqlConfig() {
     user: process.env.MYSQL_USER || 'root',
     password: process.env.MYSQL_PASSWORD || '',
     database: process.env.MYSQL_DATABASE || 'brew_house_cafe',
-    waitForConnections: true,
-    connectionLimit: Number(process.env.MYSQL_POOL_LIMIT || 10),
-    queueLimit: 0,
-    decimalNumbers: true,
-    timezone: 'Z',
+    ...shared,
     ...(process.env.MYSQL_SSL === 'true' ? { ssl: { rejectUnauthorized: process.env.MYSQL_SSL_REJECT_UNAUTHORIZED !== 'false' } } : {}),
   };
 }

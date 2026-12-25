@@ -20,7 +20,17 @@ const requestDto = row => ({
   created_at: row.created_at,
 });
 
-router.post('/', validateBody(z.object({ tableNumber: z.coerce.number().int().positive().optional(), requestType: z.enum(['waiter', 'bill']) }).strict()), asyncHandler(async (req, res) => {
+const strictOptionalTableNum = z.preprocess(
+  value => {
+    if (value === undefined) return undefined;
+    if (typeof value === 'boolean') return NaN;
+    if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+    return value;
+  },
+  z.number().int().positive().max(1000).optional(),
+);
+
+router.post('/', validateBody(z.object({ tableNumber: strictOptionalTableNum, requestType: z.enum(['waiter', 'bill']) }).strict()), asyncHandler(async (req, res) => {
   let tableNumber;
   if (req.session?.user && req.body.tableNumber) {
     const tables = await query('SELECT id, table_number FROM cafe_tables WHERE table_number = ? AND active = 1 LIMIT 1', [req.body.tableNumber]);

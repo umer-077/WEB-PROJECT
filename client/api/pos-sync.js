@@ -1,5 +1,5 @@
 import { get, put } from '@vercel/blob';
-import { validateUnifiedTableAccess } from '../lib/menuCatalog.js';
+import { computeAuthoritativeLine, validateUnifiedTableAccess } from '../lib/menuCatalog.js';
 import {
   applyPosAction,
   buildCleanSlateState,
@@ -11,9 +11,34 @@ import { getStaffFromRequest } from '../lib/staffAuth.js';
 
 const BLOB_PATH = 'brew-house/pos-live-state-v5.json';
 
-// Warm-instance memory cache and write mutex so concurrent mutations never clobber each other
+// Warm-instance memory cache, write mutex, and public mutation rate-limit bucket
 let memoryState = null;
 let writeQueue = Promise.resolve();
+const PUBLIC_RATE_WINDOW_MS = 5 * 60 * 1000;
+const PUBLIC_RATE_MAX = 40;
+const publicRateBuckets = new Map();
+
+function getClientIp(req) {
+  const fwd = req?.headers?.['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  return String(req?.socket?.remoteAddress || 'unknown');
+}
+
+function checkPublicRateLimit(ip) {
+  const now = Date.now();
+  const entry = publicRateBuckets.get(ip);
+  if (!entry || now - entry.firstAt > PUBLIC_RATE_WINDOW_MS) {
+    if (publicRateBuckets.size >= 500) {
+      const oldest = publicRateBuckets.keys().next().value;
+      if (oldest) publicRateBuckets.delete(oldest);
+    }
+    publicRateBuckets.set(ip, { count: 1, firstAt: now });
+    return true;
+  }
+  if (entry.count >= PUBLIC_RATE_MAX) return false;
+  entry.count += 1;
+  return true;
+}
 
 const ACTION_ROLES = {
   // Public customer actions (verified via table NFC key)
@@ -220,6 +245,10 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const scope = String(req.query?.scope || '').trim().toLowerCase();
+      if (scope && !['order', 'table', 'queue'].includes(scope)) {
+        res.status(400).json({ ok: false, error: 'Unsupported scope parameter.' });
+        return;
+      }
 
       // Public non-PII scoped endpoints for customer order tracking, NFC table tab, and pickup queue
       if (scope === 'order') {
@@ -369,10 +398,26 @@ export default async function handler(req, res) {
       const requiredRoles = ACTION_ROLES[action];
       let staff = null;
       if (requiredRoles === null) {
+        if (!checkPublicRateLimit(getClientIp(req))) {
+          res.status(429).json({ ok: false, error: 'Too many requests from this table. Please wait a moment and try again.' });
+          return;
+        }
         if (action === 'nfc_order') {
           const items = safePayload?.order?.items;
           if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
             res.status(400).json({ ok: false, error: 'Order must contain between 1 and 50 items.' });
+            return;
+          }
+          const hasInvalidItem = items.some((line) => !line || typeof line !== 'object' || !computeAuthoritativeLine(line).verifiedFromCatalog);
+          if (hasInvalidItem) {
+            res.status(400).json({ ok: false, error: 'One or more ordered items are not on the active menu.' });
+            return;
+          }
+        }
+        if (action === 'service_request') {
+          const reqType = String(safePayload?.requestType || '').trim().toLowerCase();
+          if (reqType !== 'waiter' && reqType !== 'bill') {
+            res.status(400).json({ ok: false, error: 'Service requestType must be "waiter" or "bill".' });
             return;
           }
         }
