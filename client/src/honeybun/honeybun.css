@@ -12193,3 +12193,229 @@ html {
     height: 14px;
   }
 }
+
+/* =========================================================================
+   RESERVATION LIVE OCCUPANCY, EDIT MODE & MY BOOKINGS MANAGEMENT PANEL
+   ========================================================================= */
+.hb-bistro-table-node.is-booked {
+  opacity: 0.56;
+  cursor: not-allowed;
+  background: rgba(184, 58, 46, 0.08);
+  border-color: rgba(184, 58, 46, 0.35);
+  border-style: dashed;
+}
+
+.hb-bistro-table-node.is-booked .hb-bistro-table-meta {
+  color: var(--hb-cherry);
+  font-weight: 700;
+}
+
+.hb-bistro-time-pill.is-full {
+  opacity: 0.48;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+.hb-bistro-edit-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: #FFF6E0;
+  border: 1.5px solid #D99B16;
+  color: var(--hb-chocolate);
+  font-size: 13px;
+}
+
+.hb-bistro-summary-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.hb-bistro-charge-summary {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(59, 33, 23, 0.72);
+}
+
+.hb-bistro-edit-link.is-danger {
+  color: var(--hb-cherry);
+}
+
+.hb-bistro-bookings-panel {
+  margin-top: 26px;
+  padding: 24px;
+  border-radius: 24px;
+  background: #FFFDF8;
+  border: 2px solid var(--hb-chocolate);
+  box-shadow: 0 6px 0 rgba(59, 33, 23, 0.14);
+}
+
+.hb-bistro-bookings-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1.5px dashed rgba(59, 33, 23, 0.18);
+}
+
+.hb-bistro-count-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--hb-pistachio);
+  border: 1.5px solid var(--hb-chocolate);
+  font-family: var(--hb-font-body);
+  font-size: 12px;
+  font-weight: 800;
+  vertical-align: middle;
+}
+
+.hb-bistro-bookings-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hb-bistro-bookings-search {
+  min-width: 220px;
+  flex: 1 1 220px;
+}
+
+.hb-bistro-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hb-bistro-note-chip.is-active {
+  background: var(--hb-chocolate);
+  color: var(--hb-vanilla);
+  border-color: var(--hb-chocolate);
+}
+
+.hb-bistro-note-chip.is-danger {
+  color: var(--hb-cherry);
+  border-color: rgba(184, 58, 46, 0.4);
+}
+
+.hb-bistro-note-chip.is-danger:hover {
+  background: var(--hb-cherry);
+  color: #FFFFFF;
+  border-color: var(--hb-cherry);
+}
+
+.hb-bistro-bookings-empty {
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--hb-vanilla);
+  border: 1.5px dashed rgba(59, 33, 23, 0.22);
+  color: rgba(59, 33, 23, 0.78);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+.hb-bistro-bookings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.hb-bistro-booking-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 16px;
+  border-radius: 16px;
+  background: var(--hb-vanilla);
+  border: 1.5px solid rgba(59, 33, 23, 0.24);
+}
+
+.hb-bistro-booking-card.is-cancelled {
+  opacity: 0.72;
+  background: #F6F1EA;
+}
+
+.hb-bistro-booking-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hb-bistro-booking-code {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--hb-cherry);
+}
+
+.hb-bistro-booking-guest {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--hb-chocolate);
+}
+
+.hb-bistro-booking-status {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hb-bistro-booking-status.is-confirmed {
+  background: #DCF5E7;
+  color: #166534;
+  border: 1px solid #86EFAC;
+}
+
+.hb-bistro-booking-status.is-cancelled {
+  background: #FDE8E8;
+  color: #991B1B;
+  border: 1px solid #FCA5A5;
+}
+
+.hb-bistro-booking-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.8px;
+  color: rgba(59, 33, 23, 0.85);
+}
+
+.hb-bistro-booking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(59, 33, 23, 0.12);
+}
+
+@media (max-width: 640px) {
+  .hb-bistro-bookings-panel {
+    padding: 16px 14px;
+    border-radius: 18px;
+  }
+
+  .hb-bistro-bookings-search {
+    min-width: 100%;
+  }
+}

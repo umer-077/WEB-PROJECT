@@ -210,6 +210,7 @@ export function buildCleanSlateState() {
     stock: INITIAL_STOCK_ITEMS.map((item) => ({ ...item, updatedAt: nowIso })),
     stockLog: [],
     receipts: {},
+    reservations: [],
   };
 }
 
@@ -267,9 +268,56 @@ export function ensureValidPosState(candidate) {
         ...(candidate.ledger || {}),
       },
       receipts: candidate.receipts || {},
+      reservations: Array.isArray(candidate.reservations) ? candidate.reservations : [],
     };
   }
   return buildCleanSlateState();
+}
+
+export function normalizeReservationTableCode(rawTable) {
+  const m = String(rawTable || '').toUpperCase().match(/T-?0?(\d{1,2})\b|\b(\d{1,2})\b/);
+  const num = Number(m?.[1] || m?.[2] || 0);
+  if (Number.isInteger(num) && num >= 1 && num <= 12) return `T${num}`;
+  return '';
+}
+
+export function findReservationConflict(reservations = [], { date, time, tableCode = '', excludeCode = '' } = {}) {
+  const cleanDate = String(date || '').trim();
+  const cleanTime = String(time || '').trim().toLowerCase();
+  const cleanTable = normalizeReservationTableCode(tableCode);
+  const skipCode = String(excludeCode || '').trim().toUpperCase();
+
+  const activeAtSlot = (Array.isArray(reservations) ? reservations : []).filter((r) => {
+    if (!r || String(r.status || 'confirmed').toLowerCase() === 'cancelled') return false;
+    if (skipCode && String(r.code || '').trim().toUpperCase() === skipCode) return false;
+    return String(r.date || '').trim() === cleanDate && String(r.time || '').trim().toLowerCase() === cleanTime;
+  });
+
+  if (cleanTable) {
+    const clash = activeAtSlot.find((r) => normalizeReservationTableCode(r.tableCode || r.preferredTable || r.table) === cleanTable);
+    if (clash) {
+      return {
+        conflict: true,
+        reason: 'table',
+        message: `${cleanTable} is already booked for ${time} on ${cleanDate}. Please pick another table or time slot.`,
+      };
+    }
+    return { conflict: false, assignedTable: cleanTable };
+  }
+
+  const takenCodes = new Set(
+    activeAtSlot.map((r) => normalizeReservationTableCode(r.tableCode || r.preferredTable || r.table)).filter(Boolean)
+  );
+  const allCodes = TABLE_LAYOUT.map((t) => `T${t.tableNumber}`);
+  const freeTable = allCodes.find((c) => !takenCodes.has(c));
+  if (!freeTable) {
+    return {
+      conflict: true,
+      reason: 'slot_full',
+      message: `All tables are fully booked for ${time} on ${cleanDate}. Please choose another time slot.`,
+    };
+  }
+  return { conflict: false, assignedTable: freeTable };
 }
 
 function applyOrderStockDeductions(stockList, stockLog, orderNumber, items) {
@@ -1648,6 +1696,135 @@ export function applyPosAction(prevState, action, payload = {}) {
         guests: nextGuests,
         tables: nextTables,
         lastEvent: { type: 'vip_discount', guestName: guest.name, tableNumber: guest.seatedTable, active: nextActive, at: Date.now() },
+      });
+    }
+
+    case 'create_reservation': {
+      const date = clampText(payload.date, 20);
+      const time = clampText(payload.time, 24);
+      const guestName = clampText(payload.guestName || payload.name, 80);
+      const phone = clampText(payload.phone, 32);
+      if (!date || !time || !guestName || phone.replace(/\D/g, '').length < 7) return state;
+
+      const requestedTable = normalizeReservationTableCode(payload.tableCode || payload.preferredTable || payload.table);
+      const conflictCheck = findReservationConflict(state.reservations, { date, time, tableCode: requestedTable });
+      if (conflictCheck.conflict) {
+        const err = new Error(conflictCheck.message);
+        err.status = 409;
+        throw err;
+      }
+
+      const rawCode = clampText(payload.code, 24).toUpperCase();
+      const code = /^BH-[A-Z0-9]{3,12}$/.test(rawCode)
+        ? rawCode
+        : `BH-${Math.floor(1000 + Math.random() * 9000)}`;
+      const existing = (state.reservations || []).find((r) => String(r.code).toUpperCase() === code);
+      if (existing) return state;
+
+      const nowIso = new Date().toISOString();
+      const guestsCount = Math.max(1, Math.min(12, Number(payload.guestsCount || String(payload.guests || '2').match(/\d+/)?.[0]) || 2));
+      const zone = clampText(payload.zone, 40) || 'Any Spot';
+      const assignedTable = conflictCheck.assignedTable || requestedTable || 'T1';
+      const preferredTableLabel = clampText(payload.preferredTable, 60) || assignedTable;
+      const note = clampText(payload.note, 300);
+
+      const record = {
+        code,
+        guestName,
+        phone,
+        date,
+        time,
+        guestsCount,
+        guests: guestsCount === 1 ? '1 guest' : `${guestsCount} guests`,
+        zone,
+        tableCode: assignedTable,
+        preferredTable: preferredTableLabel,
+        table: preferredTableLabel,
+        note,
+        status: 'confirmed',
+        depositAmount: 0,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      return stamp(state, {
+        reservations: [record, ...(state.reservations || [])].slice(0, 200),
+        lastEvent: { type: 'reservation_created', code, tableCode: assignedTable, date, time, at: Date.now() },
+      });
+    }
+
+    case 'update_reservation': {
+      const targetCode = clampText(payload.code, 24).toUpperCase();
+      if (!targetCode) return state;
+      const existing = (state.reservations || []).find((r) => String(r.code).toUpperCase() === targetCode);
+      if (!existing) return state;
+
+      const date = clampText(payload.date, 20) || existing.date;
+      const time = clampText(payload.time, 24) || existing.time;
+      const guestName = clampText(payload.guestName || payload.name, 80) || existing.guestName;
+      const phone = clampText(payload.phone, 32) || existing.phone;
+      const requestedTable = normalizeReservationTableCode(payload.tableCode || payload.preferredTable || payload.table);
+      const conflictCheck = findReservationConflict(state.reservations, {
+        date,
+        time,
+        tableCode: requestedTable,
+        excludeCode: targetCode,
+      });
+      if (conflictCheck.conflict) {
+        const err = new Error(conflictCheck.message);
+        err.status = 409;
+        throw err;
+      }
+
+      const nowIso = new Date().toISOString();
+      const guestsCount = Math.max(1, Math.min(12, Number(payload.guestsCount || String(payload.guests || existing.guestsCount || 2).match(/\d+/)?.[0]) || 2));
+      const zone = clampText(payload.zone, 40) || existing.zone || 'Any Spot';
+      const assignedTable = conflictCheck.assignedTable || requestedTable || existing.tableCode || 'T1';
+      const preferredTableLabel = clampText(payload.preferredTable, 60) || assignedTable;
+      const note = payload.note !== undefined ? clampText(payload.note, 300) : (existing.note || '');
+
+      const nextReservations = (state.reservations || []).map((r) => {
+        if (String(r.code).toUpperCase() !== targetCode) return r;
+        return {
+          ...r,
+          guestName,
+          phone,
+          date,
+          time,
+          guestsCount,
+          guests: guestsCount === 1 ? '1 guest' : `${guestsCount} guests`,
+          zone,
+          tableCode: assignedTable,
+          preferredTable: preferredTableLabel,
+          table: preferredTableLabel,
+          note,
+          status: 'confirmed',
+          cancelledAt: null,
+          updatedAt: nowIso,
+        };
+      });
+
+      return stamp(state, {
+        reservations: nextReservations,
+        lastEvent: { type: 'reservation_updated', code: targetCode, tableCode: assignedTable, date, time, at: Date.now() },
+      });
+    }
+
+    case 'cancel_reservation': {
+      const targetCode = clampText(payload.code, 24).toUpperCase();
+      if (!targetCode) return state;
+      let matched = false;
+      const nowIso = new Date().toISOString();
+      const nextReservations = (state.reservations || []).map((r) => {
+        if (String(r.code).toUpperCase() !== targetCode) return r;
+        if (r.status === 'cancelled') return r;
+        matched = true;
+        return { ...r, status: 'cancelled', cancelledAt: nowIso, updatedAt: nowIso };
+      });
+      if (!matched) return state;
+      return stamp(state, {
+        reservations: nextReservations,
+        lastEvent: { type: 'reservation_cancelled', code: targetCode, at: Date.now() },
       });
     }
 

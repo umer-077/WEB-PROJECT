@@ -22,6 +22,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { resolveMenuPhoto } from './lib/coffeeImages.js';
 import { DEFAULT_TIME_SLOTS, buildFallbackMenu, readLocalOrder, saveLocalOrder } from './lib/defaultMenu.js';
 import { TABLE_LAYOUT, fetchPublicOrderStatus, getPosState, recordNfcOrderToPos, recordNfcServiceRequest, stageToCustomerStatus, subscribePos } from './lib/posStore.js';
+import { findReservationConflict, normalizeReservationTableCode } from '../lib/posReducer.js';
 import { FloatingBasketPill, LoyaltyStampCard, PrivateFeedbackBox, TableTabModal, WifiModal } from './components/CustomerExtras.jsx';
 const BaristaVoiceAgent = lazy(() =>
   import('./components/BaristaVoiceAgent.jsx').then((m) => ({ default: m.BaristaVoiceAgent })),
@@ -2214,10 +2215,29 @@ const BISTRO_NOTE_CHIPS = [
   { label: '+ Birthday', value: 'Birthday candle' },
 ];
 
+const RESERVATIONS_STORAGE_KEY = 'brew-house-reservations-v1';
+
+function readAllSavedReservations() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RESERVATIONS_STORAGE_KEY) || '{}');
+    if (!raw || typeof raw !== 'object') return [];
+    return Object.values(raw)
+      .filter((r) => r && r.code)
+      .map((r) => ({
+        ...r,
+        status: r.status || 'confirmed',
+        tableCode: r.tableCode || normalizeReservationTableCode(r.preferredTable || r.table) || '',
+      }))
+      .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime());
+  } catch {
+    return [];
+  }
+}
+
 function readSavedReservation(code) {
   if (!code) return null;
   try {
-    const map = JSON.parse(localStorage.getItem('brew-house-reservations-v1') || '{}');
+    const map = JSON.parse(localStorage.getItem(RESERVATIONS_STORAGE_KEY) || '{}');
     return map[code] || null;
   } catch {
     return null;
@@ -2227,9 +2247,13 @@ function readSavedReservation(code) {
 function saveReservationLocally(booking) {
   if (!booking?.code) return;
   try {
-    const map = JSON.parse(localStorage.getItem('brew-house-reservations-v1') || '{}');
-    map[booking.code] = booking;
-    localStorage.setItem('brew-house-reservations-v1', JSON.stringify(map));
+    const map = JSON.parse(localStorage.getItem(RESERVATIONS_STORAGE_KEY) || '{}');
+    map[booking.code] = {
+      ...booking,
+      status: booking.status || 'confirmed',
+      updatedAt: booking.updatedAt || new Date().toISOString(),
+    };
+    localStorage.setItem(RESERVATIONS_STORAGE_KEY, JSON.stringify(map));
   } catch { /* ignore */ }
 }
 
@@ -2275,9 +2299,17 @@ function ReservationPage({ embedded = false }) {
   ));
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [error, setError] = useState('');
+  const [statusNotice, setStatusNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [editingCode, setEditingCode] = useState('');
+  const [myBookings, setMyBookings] = useState(() => readAllSavedReservations());
+  const [cloudBookings, setCloudBookings] = useState([]);
+  const [bookingSearch, setBookingSearch] = useState('');
+  const [bookingFilter, setBookingFilter] = useState('all'); // 'all' | 'confirmed' | 'cancelled'
   const [confirmed, setConfirmed] = useState(() => (
-    savedBooking || (urlCode ? { code: urlCode, summary: 'Your table is held with zero deposit. Show this code at the counter.' } : null)
+    savedBooking && savedBooking.status !== 'cancelled'
+      ? savedBooking
+      : (urlCode ? { code: urlCode, summary: 'Your table is held with zero deposit. Show this code at the counter.' } : null)
   ));
 
   const activeZoneObj = BISTRO_ZONES.find((z) => z.id === zone) || BISTRO_ZONES[0];
@@ -2286,37 +2318,85 @@ function ReservationPage({ embedded = false }) {
     [zone],
   );
 
+  // Merge cloud bookings + local bookings (deduplicated by code, local cancellations take immediate precedence)
+  const mergedActiveReservations = useMemo(() => {
+    const byCode = new Map();
+    cloudBookings.forEach((r) => {
+      if (r?.code) byCode.set(String(r.code).toUpperCase(), r);
+    });
+    myBookings.forEach((r) => {
+      if (r?.code) byCode.set(String(r.code).toUpperCase(), r);
+    });
+    return Array.from(byCode.values()).filter((r) => String(r.status || 'confirmed').toLowerCase() !== 'cancelled');
+  }, [cloudBookings, myBookings]);
+
+  // Tables already booked for the currently selected date + time (excluding the booking currently being edited)
+  const bookedTableCodesAtSlot = useMemo(() => {
+    const set = new Set();
+    const skip = editingCode.trim().toUpperCase();
+    mergedActiveReservations.forEach((r) => {
+      if (skip && String(r.code || '').toUpperCase() === skip) return;
+      if (String(r.date || '') === String(date || '') && String(r.time || '').toLowerCase() === String(time || '').toLowerCase()) {
+        const code = normalizeReservationTableCode(r.tableCode || r.preferredTable || r.table);
+        if (code) set.add(code);
+      }
+    });
+    return set;
+  }, [mergedActiveReservations, date, time, editingCode]);
+
+  // Time slots where all 12 tables are booked on the selected date
+  const fullSlotsOnDate = useMemo(() => {
+    const counts = new Map();
+    const skip = editingCode.trim().toUpperCase();
+    mergedActiveReservations.forEach((r) => {
+      if (skip && String(r.code || '').toUpperCase() === skip) return;
+      if (String(r.date || '') !== String(date || '')) return;
+      const tKey = String(r.time || '').trim();
+      const tbl = normalizeReservationTableCode(r.tableCode || r.preferredTable || r.table);
+      if (!tKey || !tbl) return;
+      if (!counts.has(tKey)) counts.set(tKey, new Set());
+      counts.get(tKey).add(tbl);
+    });
+    const full = new Set();
+    counts.forEach((tablesSet, tKey) => {
+      if (tablesSet.size >= BISTRO_FLOORPLAN_TABLES.length) full.add(tKey);
+    });
+    return full;
+  }, [mergedActiveReservations, date, editingCode]);
+
+  // Fetch live cloud reservation occupancy from /api/pos-sync?scope=reservations&date=...
   useEffect(() => {
-    if (!date || !guests) return undefined;
+    if (!date) return undefined;
     let active = true;
     setLoadingSlots(true);
-    setError('');
-    const applySlots = (rawList) => {
-      const valid = rawList.filter((s) => !isPastSlotForDate(s, date, today));
-      setSlots(valid);
-      setTime((prev) => (valid.includes(prev) ? prev : (valid[0] || '')));
-    };
-    api('/api/reservations/availability', {
-      method: 'POST',
-      body: { date, guests: Number(guests), ...(activeZoneObj.apiArea ? { area: activeZoneObj.apiArea } : {}) },
-    })
+    const validSlots = BISTRO_DEFAULT_TIMES.filter((s) => !isPastSlotForDate(s, date, today));
+    setSlots(validSlots);
+    setTime((prev) => (validSlots.includes(prev) ? prev : (validSlots[0] || '')));
+
+    fetch(`/api/pos-sync?scope=reservations&date=${encodeURIComponent(date)}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active) return;
-        const apiTimes = (data?.slots || [])
-          .filter((slot) => typeof slot === 'string' || slot.available !== false)
-          .map((slot) => (typeof slot === 'string' ? slot : (slot.time || slot.startTime)))
-          .filter(Boolean);
-        applySlots(apiTimes.length ? apiTimes : BISTRO_DEFAULT_TIMES);
+        if (Array.isArray(data?.reservations)) {
+          setCloudBookings(data.reservations);
+        }
       })
-      .catch(() => {
-        if (!active) return;
-        applySlots(BISTRO_DEFAULT_TIMES);
-      })
+      .catch(() => { /* offline localStorage fallback continues cleanly */ })
       .finally(() => {
         if (active) setLoadingSlots(false);
       });
+
     return () => { active = false; };
-  }, [date, guests, activeZoneObj.apiArea, today]);
+  }, [date, today]);
+
+  // If the user switches date/time to a slot where their previously selected table is already booked, clear it with a hint
+  useEffect(() => {
+    const curTableCode = normalizeReservationTableCode(preferredTable);
+    if (curTableCode && bookedTableCodesAtSlot.has(curTableCode)) {
+      setPreferredTable('');
+      setError(`${curTableCode} is already booked at ${time} on ${date}. Please choose another available table.`);
+    }
+  }, [bookedTableCodesAtSlot, preferredTable, time, date]);
 
   function handleSelectZone(nextZone) {
     setZone(nextZone);
@@ -2329,6 +2409,12 @@ function ReservationPage({ embedded = false }) {
   }
 
   function handleFloorplanClick(tableObj) {
+    const tCode = `T${tableObj.number}`;
+    if (bookedTableCodesAtSlot.has(tCode)) {
+      setError(`${tCode} (${tableObj.label}) is already booked for ${time} on ${date}. Please pick an open table.`);
+      return;
+    }
+    setError('');
     if (preferredTable === tableObj.label) {
       setPreferredTable('');
     } else {
@@ -2361,78 +2447,219 @@ function ReservationPage({ embedded = false }) {
       setError('Please pick an available time slot.');
       return;
     }
-    if (!cleanName) {
-      setError('Please enter your name.');
+    if (cleanName.length < 2) {
+      setError('Please enter your name (at least 2 characters).');
       return;
     }
     if (cleanPhone.replace(/\D/g, '').length < 7) {
       setError('Please enter a valid phone number (at least 7 digits).');
       return;
     }
+
+    // Strict client-side double-booking conflict check (against both cloud & localStorage bookings)
+    const requestedTableCode = normalizeReservationTableCode(preferredTable);
+    const localConflict = findReservationConflict(mergedActiveReservations, {
+      date,
+      time,
+      tableCode: requestedTableCode,
+      excludeCode: editingCode,
+    });
+    if (localConflict.conflict) {
+      setError(localConflict.message);
+      return;
+    }
+
     setError('');
+    setStatusNotice('');
     setSubmitting(true);
 
-    const guestCountLabel = Number(guests) === 1 ? '1 guest' : `${guests} guests`;
-    const tableMatch = preferredTable.match(/\d+/);
-    const rawTableNum = tableMatch ? Number(tableMatch[0]) : NaN;
-    const parsedTableNum = Number.isInteger(rawTableNum) && rawTableNum >= 1 && rawTableNum <= 12 ? rawTableNum : undefined;
-    const combinedNote = [preferredTable.trim() ? `Spot: ${preferredTable.trim()}` : '', note.trim()]
-      .filter(Boolean)
-      .join(' · ');
+    const isUpdate = Boolean(editingCode);
+    const assignedTableCode = localConflict.assignedTable || requestedTableCode || 'T1';
+    const matchedTableObj = BISTRO_FLOORPLAN_TABLES.find((t) => `T${t.number}` === assignedTableCode);
+    const resolvedTableLabel = preferredTable.trim() || matchedTableObj?.label || assignedTableCode;
+    const guestCountNum = Number(guests) || 2;
+    const guestCountLabel = guestCountNum === 1 ? '1 guest' : `${guestCountNum} guests`;
+    const bookingCode = isUpdate ? editingCode : `BH-${Math.floor(1000 + Math.random() * 9000)}`;
 
     saveGuestProfile(cleanName, cleanPhone);
 
-    let code = '';
+    let finalBooking = null;
     try {
-      const result = await api('/api/reservations', {
+      const syncRes = await fetch('/api/pos-sync', {
         method: 'POST',
-        body: {
-          name: cleanName,
-          phone: cleanPhone,
-          date,
-          time: to24HourTime(time),
-          guests: Number(guests),
-          area: activeZoneObj.apiArea || undefined,
-          preferredTable: parsedTableNum,
-          note: combinedNote,
-        },
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: isUpdate ? 'update_reservation' : 'create_reservation',
+          payload: {
+            code: bookingCode,
+            guestName: cleanName,
+            phone: cleanPhone,
+            date,
+            time,
+            guestsCount: guestCountNum,
+            guests: guestCountLabel,
+            zone,
+            tableCode: assignedTableCode,
+            preferredTable: resolvedTableLabel,
+            note: note.trim(),
+          },
+        }),
       });
-      code = result?.bookingCode || result?.code || `BH-${Math.floor(1000 + Math.random() * 9000)}`;
-    } catch (submitErr) {
-      setError(submitErr?.message || 'Unable to confirm your reservation right now. Please check your details and try again.');
-      return;
+      const syncData = await syncRes.json().catch(() => ({}));
+      if (syncRes.status === 409) {
+        setError(syncData?.error || 'That table and time slot was just booked by another guest. Please select another slot.');
+        // Refresh live occupancy immediately
+        fetch(`/api/pos-sync?scope=reservations&date=${encodeURIComponent(date)}`, { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => { if (Array.isArray(d?.reservations)) setCloudBookings(d.reservations); })
+          .catch(() => {});
+        return;
+      }
+      if (!syncRes.ok && syncRes.status >= 400 && syncRes.status < 500) {
+        setError(syncData?.error || 'Please check your booking details and try again.');
+        return;
+      }
+      if (syncData?.reservation) {
+        finalBooking = syncData.reservation;
+      }
+    } catch {
+      // Offline / local dev fallback: still persist locally in localStorage
     } finally {
       setSubmitting(false);
     }
 
-    const tableBit = preferredTable.trim() ? `, ${preferredTable.trim()}` : '';
-    const summaryText = `Table held for ${cleanName || 'Guest'} (${guestCountLabel}, ${zone}${tableBit} at ${time} on ${date}). Zero deposit — show this code at the counter.`;
+    const finalCode = finalBooking?.code || bookingCode;
+    const finalTableCode = finalBooking?.tableCode || assignedTableCode;
+    const finalTableLabel = finalBooking?.preferredTable || resolvedTableLabel;
+    const nowIso = new Date().toISOString();
+    const summaryText = `Table ${finalTableCode} held for ${cleanName} (${guestCountLabel}, ${zone} · ${finalTableLabel} at ${time} on ${date}). Zero deposit — show this code at the counter.`;
+
     const bookingRecord = {
-      code,
+      code: finalCode,
       summary: summaryText,
-      guestName: cleanName || 'Guest',
+      guestName: cleanName,
       phone: cleanPhone,
       date,
       time,
+      guestsCount: guestCountNum,
       guests: guestCountLabel,
       zone,
-      preferredTable: preferredTable.trim(),
-      table: preferredTable.trim() || 'Best available',
+      tableCode: finalTableCode,
+      preferredTable: finalTableLabel,
+      table: finalTableLabel,
       note: note.trim(),
+      status: 'confirmed',
+      depositAmount: 0,
+      createdAt: finalBooking?.createdAt || nowIso,
+      updatedAt: nowIso,
     };
+
     saveReservationLocally(bookingRecord);
+    setMyBookings(readAllSavedReservations());
+    setCloudBookings((prev) => {
+      const next = prev.filter((r) => String(r.code).toUpperCase() !== finalCode.toUpperCase());
+      return [bookingRecord, ...next];
+    });
+    setEditingCode('');
     setConfirmed(bookingRecord);
+    setStatusNotice(isUpdate ? `Reservation ${finalCode} updated successfully.` : `Reservation ${finalCode} confirmed and saved.`);
     if (!embedded) {
-      setSearchParams({ code }, { replace: true });
+      setSearchParams({ code: finalCode }, { replace: true });
     }
   }
 
-  function modifyBooking() {
+  function startEditBooking(booking) {
+    if (!booking) return;
+    setEditingCode(booking.code);
     setConfirmed(null);
+    setError('');
+    setStatusNotice('');
+    if (booking.date && booking.date >= today) setDate(booking.date);
+    const gm = String(booking.guestsCount || booking.guests || '2').match(/\d+/);
+    if (gm) setGuests(gm[0]);
+    setZone(booking.zone || 'Any Spot');
+    setPreferredTable(booking.preferredTable || booking.table || '');
+    setName(booking.guestName || '');
+    setPhone(booking.phone || '');
+    setNote(booking.note || '');
+    if (booking.time) setTime(booking.time);
+    if (!embedded && urlCode) {
+      setSearchParams({}, { replace: true });
+    }
+    document.getElementById('reserve')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function modifyBooking() {
+    if (confirmed?.code) {
+      startEditBooking(confirmed);
+      return;
+    }
+    setConfirmed(null);
+    setEditingCode('');
     if (!embedded && urlCode) {
       setSearchParams({}, { replace: true });
     }
   }
+
+  async function cancelBooking(booking) {
+    if (!booking?.code) return;
+    const cancelledRecord = {
+      ...booking,
+      status: 'cancelled',
+      cancelledAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    saveReservationLocally(cancelledRecord);
+    setMyBookings(readAllSavedReservations());
+    setCloudBookings((prev) => prev.filter((r) => String(r.code).toUpperCase() !== String(booking.code).toUpperCase()));
+    if (confirmed?.code === booking.code) {
+      setConfirmed(null);
+      if (!embedded && urlCode) setSearchParams({}, { replace: true });
+    }
+    if (editingCode === booking.code) {
+      setEditingCode('');
+    }
+    setStatusNotice(`Booking ${booking.code} cancelled — ${booking.tableCode || 'slot'} is now open again.`);
+
+    try {
+      await fetch('/api/pos-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'cancel_reservation',
+          payload: { code: booking.code },
+        }),
+      });
+    } catch { /* local cancellation already persisted */ }
+  }
+
+  function viewBookingPass(booking) {
+    if (!booking) return;
+    setEditingCode('');
+    setError('');
+    setConfirmed(booking);
+    if (!embedded) {
+      setSearchParams({ code: booking.code }, { replace: true });
+    }
+    document.getElementById('reserve')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  const filteredMyBookings = useMemo(() => {
+    const q = bookingSearch.trim().toLowerCase();
+    return myBookings.filter((b) => {
+      const st = String(b.status || 'confirmed').toLowerCase();
+      if (bookingFilter !== 'all' && st !== bookingFilter) return false;
+      if (!q) return true;
+      const hay = `${b.code} ${b.guestName} ${b.phone} ${b.zone} ${b.tableCode} ${b.preferredTable} ${b.date} ${b.time} ${b.note || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [myBookings, bookingSearch, bookingFilter]);
+
+  const activeBookingsCount = useMemo(
+    () => myBookings.filter((b) => String(b.status || 'confirmed').toLowerCase() !== 'cancelled').length,
+    [myBookings],
+  );
+  const estPartySpend = (Number(guests) || 2) * 1200;
 
   const guestSummaryLabel = Number(guests) === 1 ? '1 guest' : Number(guests) >= 6 ? `${guests}+ guests` : `${guests} guests`;
   const whatsappHref = confirmed?.code
@@ -2534,6 +2761,20 @@ function ReservationPage({ embedded = false }) {
               </div>
 
               {error && <Notice tone="error" onClose={() => setError('')}>{error}</Notice>}
+              {statusNotice && !error && <Notice tone="success" onClose={() => setStatusNotice('')}>{statusNotice}</Notice>}
+
+              {editingCode && !confirmed && (
+                <div className="hb-bistro-edit-banner" role="status">
+                  <span>Editing booking <strong>{editingCode}</strong> — update slot or table below.</span>
+                  <button
+                    type="button"
+                    className="hb-bistro-note-chip"
+                    onClick={() => { setEditingCode(''); setError(''); }}
+                  >
+                    Cancel edit
+                  </button>
+                </div>
+              )}
 
               <AnimatePresence mode="wait" initial={false}>
                 {confirmed ? (
@@ -2596,6 +2837,13 @@ function ReservationPage({ embedded = false }) {
                         onClick={modifyBooking}
                       >
                         Modify reservation
+                      </button>
+                      <button
+                        type="button"
+                        className="hb-bistro-edit-link is-danger"
+                        onClick={() => cancelBooking(confirmed)}
+                      >
+                        Cancel booking
                       </button>
                     </div>
                   </motion.div>
@@ -2666,22 +2914,29 @@ function ReservationPage({ embedded = false }) {
                     {/* Interactive Mini Café Floorplan Picker */}
                     <div className="hb-bistro-field">
                       <div className="hb-bistro-field-head">
-                        <span className="hb-bistro-field-label">Pick a table (optional)</span>
-                        <span className="hb-bistro-field-hint">Tap a spot to pre-fill</span>
+                        <span className="hb-bistro-field-label">Pick a table (live availability)</span>
+                        <span className="hb-bistro-field-hint">
+                          {bookedTableCodesAtSlot.size > 0
+                            ? `${BISTRO_FLOORPLAN_TABLES.length - bookedTableCodesAtSlot.size}/${BISTRO_FLOORPLAN_TABLES.length} open at ${time}`
+                            : 'Tap a spot to reserve'}
+                        </span>
                       </div>
                       <div className="hb-bistro-floorplan" role="group" aria-label="Café floorplan spots">
                         {visibleFloorplanTables.map((t) => {
-                          const selected = preferredTable === t.label;
+                          const tCode = `T${t.number}`;
+                          const isBooked = bookedTableCodesAtSlot.has(tCode);
+                          const selected = !isBooked && preferredTable === t.label;
                           return (
                             <button
                               key={t.code}
                               type="button"
-                              className={`hb-bistro-table-node ${selected ? 'is-selected' : ''}`}
+                              disabled={isBooked}
+                              className={`hb-bistro-table-node ${selected ? 'is-selected' : ''} ${isBooked ? 'is-booked' : ''}`}
                               aria-pressed={selected}
                               onClick={() => handleFloorplanClick(t)}
                             >
                               <span className="hb-bistro-table-code">{t.code}</span>
-                              <span className="hb-bistro-table-meta">{t.meta}</span>
+                              <span className="hb-bistro-table-meta">{isBooked ? 'Booked · Taken' : t.meta}</span>
                             </button>
                           );
                         })}
@@ -2713,17 +2968,19 @@ function ReservationPage({ embedded = false }) {
                           </div>
                         ) : slots.map((slotVal) => {
                           const isPeak = BISTRO_PEAK_TIMES.has(slotVal);
-                          const isActive = time === slotVal;
+                          const isFull = fullSlotsOnDate.has(slotVal);
+                          const isActive = !isFull && time === slotVal;
                           return (
                             <button
                               key={slotVal}
                               type="button"
-                              className={`hb-bistro-time-pill ${isActive ? 'is-active' : ''}`}
+                              disabled={isFull}
+                              className={`hb-bistro-time-pill ${isActive ? 'is-active' : ''} ${isFull ? 'is-full' : ''}`}
                               aria-pressed={isActive}
-                              onClick={() => setTime(slotVal)}
+                              onClick={() => { setTime(slotVal); if (error) setError(''); }}
                             >
-                              {isPeak && <span className="hb-bistro-peak-dot" aria-hidden="true" />}
-                              <span>{slotVal}</span>
+                              {isPeak && !isFull && <span className="hb-bistro-peak-dot" aria-hidden="true" />}
+                              <span>{isFull ? `${slotVal} · Full` : slotVal}</span>
                             </button>
                           );
                         })}
@@ -2811,17 +3068,22 @@ function ReservationPage({ embedded = false }) {
                       </div>
                     </div>
 
-                    {/* Submit Row */}
+                    {/* Submit Row + Charge / Hold Summary */}
                     <div className="hb-bistro-submit-row">
-                      <p className="hb-bistro-summary">
-                        {guestSummaryLabel} · {zone} · {time || 'Select time'}
-                      </p>
+                      <div className="hb-bistro-summary-stack">
+                        <p className="hb-bistro-summary">
+                          {guestSummaryLabel} · {zone} · {preferredTable || 'Auto-assign open table'} · {time || 'Select time'}
+                        </p>
+                        <p className="hb-bistro-charge-summary">
+                          Booking Fee: <strong>Rs 0</strong> (Zero Deposit) · Est. Café Spend: <strong>{money(estPartySpend)}</strong> (+5% Card/Raast GST)
+                        </p>
+                      </div>
                       <button
                         type="submit"
                         disabled={!time || submitting}
                         className="hb-bistro-submit-btn"
                       >
-                        <span>{submitting ? 'Saving table…' : 'Confirm reservation'}</span>
+                        <span>{submitting ? 'Saving table…' : (editingCode ? 'Update reservation' : 'Confirm reservation')}</span>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <line x1="5" y1="12" x2="19" y2="12" />
                           <polyline points="12 5 19 12 12 19" />
@@ -2834,6 +3096,122 @@ function ReservationPage({ embedded = false }) {
             </div>
           </section>
         </div>
+
+        {/* My Bookings Management Panel — View, Search, Filter, Update & Cancel (Persisted in localStorage + Cloud) */}
+        <section className="hb-bistro-bookings-panel" aria-label="Manage your saved table bookings">
+          <div className="hb-bistro-bookings-head">
+            <div>
+              <span className="hb-bistro-docket-num">Saved Records · Persisted Locally &amp; Cloud Synced</span>
+              <h2 className="hb-bistro-docket-title">
+                Your Bookings <span className="hb-bistro-count-pill">{activeBookingsCount} active</span>
+              </h2>
+            </div>
+
+            <div className="hb-bistro-bookings-controls">
+              <label className="hb-bistro-bookings-search" htmlFor="res-booking-search">
+                <input
+                  id="res-booking-search"
+                  type="search"
+                  value={bookingSearch}
+                  onChange={(e) => setBookingSearch(e.target.value)}
+                  placeholder="Search code, name, table, date…"
+                  className="hb-bistro-input"
+                />
+              </label>
+              <div className="hb-bistro-filter-pills" role="group" aria-label="Filter bookings by status">
+                {[
+                  { id: 'all', label: `All (${myBookings.length})` },
+                  { id: 'confirmed', label: `Confirmed (${activeBookingsCount})` },
+                  { id: 'cancelled', label: `Cancelled (${myBookings.length - activeBookingsCount})` },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={`hb-bistro-note-chip ${bookingFilter === tab.id ? 'is-active' : ''}`}
+                    aria-pressed={bookingFilter === tab.id}
+                    onClick={() => setBookingFilter(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {filteredMyBookings.length === 0 ? (
+            <div className="hb-bistro-bookings-empty">
+              {myBookings.length === 0
+                ? 'No table bookings saved on this device yet. Confirm a reservation above to see your live booking pass, edit slots, or cancel anytime.'
+                : 'No bookings match your search or status filter.'}
+            </div>
+          ) : (
+            <div className="hb-bistro-bookings-grid">
+              {filteredMyBookings.map((item) => {
+                const isCancelled = String(item.status || 'confirmed').toLowerCase() === 'cancelled';
+                return (
+                  <article
+                    key={item.code}
+                    className={`hb-bistro-booking-card ${isCancelled ? 'is-cancelled' : ''}`}
+                  >
+                    <div className="hb-bistro-booking-card-top">
+                      <div>
+                        <span className="hb-bistro-booking-code">{item.code}</span>
+                        <h3 className="hb-bistro-booking-guest">{item.guestName || 'Guest'}</h3>
+                      </div>
+                      <span className={`hb-bistro-booking-status ${isCancelled ? 'is-cancelled' : 'is-confirmed'}`}>
+                        {isCancelled ? 'Cancelled' : 'Confirmed'}
+                      </span>
+                    </div>
+
+                    <div className="hb-bistro-booking-meta">
+                      <span><strong>Date:</strong> {item.date} · {item.time}</span>
+                      <span><strong>Party:</strong> {item.guests}</span>
+                      <span><strong>Spot:</strong> {item.zone} ({item.tableCode || item.table || 'Auto'})</span>
+                      {item.note && <span><strong>Notes:</strong> {item.note}</span>}
+                    </div>
+
+                    <div className="hb-bistro-booking-actions">
+                      {!isCancelled && (
+                        <>
+                          <button
+                            type="button"
+                            className="hb-bistro-note-chip"
+                            onClick={() => viewBookingPass(item)}
+                          >
+                            View Pass
+                          </button>
+                          <button
+                            type="button"
+                            className="hb-bistro-note-chip"
+                            onClick={() => startEditBooking(item)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="hb-bistro-note-chip is-danger"
+                            onClick={() => cancelBooking(item)}
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      )}
+                      {isCancelled && (
+                        <button
+                          type="button"
+                          className="hb-bistro-note-chip"
+                          onClick={() => startEditBooking(item)}
+                        >
+                          Re-book slot
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </div>
     </section>
   );

@@ -46,9 +46,12 @@ function checkPublicRateLimit(ip) {
 }
 
 const ACTION_ROLES = {
-  // Public customer actions (verified via table NFC key)
+  // Public customer actions (verified via table NFC key or booking validation)
   nfc_order: null,
   service_request: null,
+  create_reservation: null,
+  update_reservation: null,
+  cancel_reservation: null,
   // Cashier / floor operations
   punch_order: ['owner', 'manager', 'cashier'],
   approve_order: ['owner', 'manager', 'cashier'],
@@ -300,8 +303,32 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const scope = String(req.query?.scope || '').trim().toLowerCase();
-      if (scope && !['order', 'table', 'queue'].includes(scope)) {
+      if (scope && !['order', 'table', 'queue', 'reservations'].includes(scope)) {
         res.status(400).json({ ok: false, error: 'Unsupported scope parameter.' });
+        return;
+      }
+
+      if (scope === 'reservations') {
+        const filterDate = String(req.query?.date || '').trim();
+        const { state, storage } = await readCloudStateWithMeta();
+        const activeBookings = (state.reservations || [])
+          .filter((r) => r && String(r.status || 'confirmed').toLowerCase() !== 'cancelled')
+          .filter((r) => !filterDate || String(r.date || '').trim() === filterDate)
+          .map((r) => ({
+            code: r.code,
+            date: r.date,
+            time: r.time,
+            tableCode: r.tableCode || r.preferredTable || '',
+            zone: r.zone || 'Any Spot',
+            guestsCount: r.guestsCount || 2,
+            status: r.status || 'confirmed',
+          }));
+        res.status(200).json({
+          ok: true,
+          reservations: activeBookings,
+          revision: state.revision,
+          storage,
+        });
         return;
       }
 
@@ -473,22 +500,52 @@ export default async function handler(req, res) {
             return;
           }
         }
-        // Public customer action — validate table 1..12 (and verify NFC key when supplied)
-        const tableNumber = action === 'nfc_order'
-          ? (safePayload?.order?.tableNumber ?? safePayload?.tableNumber)
-          : safePayload?.tableNumber;
-        const nfcKey = action === 'nfc_order'
-          ? (safePayload?.order?.nfcKey || safePayload?.nfcKey)
-          : safePayload?.nfcKey;
-        const check = validateUnifiedTableAccess(tableNumber, nfcKey);
-        if (!check.valid) {
-          res.status(403).json({
-            ok: false,
-            error: check.reason === 'invalid_table'
-              ? 'Please select a valid table number (1–12) before placing your order.'
-              : 'Invalid table NFC key. Please re-select your table or tap the table tag again.',
-          });
-          return;
+        const isReservationAction = action === 'create_reservation' || action === 'update_reservation' || action === 'cancel_reservation';
+        if (isReservationAction) {
+          if (action === 'create_reservation' || action === 'update_reservation') {
+            const rDate = String(safePayload?.date || '').trim();
+            const rTime = String(safePayload?.time || '').trim();
+            const rName = String(safePayload?.guestName || safePayload?.name || '').trim();
+            const rPhone = String(safePayload?.phone || '').replace(/\D/g, '');
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(rDate)) {
+              res.status(400).json({ ok: false, error: 'Please select a valid reservation date (YYYY-MM-DD).' });
+              return;
+            }
+            if (!rTime) {
+              res.status(400).json({ ok: false, error: 'Please select an available time slot.' });
+              return;
+            }
+            if (rName.length < 2) {
+              res.status(400).json({ ok: false, error: 'Please enter your name (at least 2 characters).' });
+              return;
+            }
+            if (rPhone.length < 7) {
+              res.status(400).json({ ok: false, error: 'Please enter a valid phone number (at least 7 digits).' });
+              return;
+            }
+          }
+          if ((action === 'update_reservation' || action === 'cancel_reservation') && !String(safePayload?.code || '').trim()) {
+            res.status(400).json({ ok: false, error: 'Missing reservation code.' });
+            return;
+          }
+        } else {
+          // Public customer table action — validate table 1..12 (and verify NFC key when supplied)
+          const tableNumber = action === 'nfc_order'
+            ? (safePayload?.order?.tableNumber ?? safePayload?.tableNumber)
+            : safePayload?.tableNumber;
+          const nfcKey = action === 'nfc_order'
+            ? (safePayload?.order?.nfcKey || safePayload?.nfcKey)
+            : safePayload?.nfcKey;
+          const check = validateUnifiedTableAccess(tableNumber, nfcKey);
+          if (!check.valid) {
+            res.status(403).json({
+              ok: false,
+              error: check.reason === 'invalid_table'
+                ? 'Please select a valid table number (1–12) before placing your order.'
+                : 'Invalid table NFC key. Please re-select your table or tap the table tag again.',
+            });
+            return;
+          }
         }
         try {
           staff = getStaffFromRequest(req);
@@ -511,6 +568,18 @@ export default async function handler(req, res) {
 
       // Never return full POS state / PII to unauthenticated customer requests
       if (requiredRoles === null && !staff) {
+        if (action === 'create_reservation' || action === 'update_reservation' || action === 'cancel_reservation') {
+          const targetCode = String(safePayload?.code || '').trim().toUpperCase();
+          const savedReservation = (saved.reservations || []).find((r) => String(r.code).toUpperCase() === targetCode)
+            || (action === 'create_reservation' ? (saved.reservations || [])[0] : null);
+          res.status(200).json({
+            ok: true,
+            reservation: savedReservation || null,
+            revision: saved.revision,
+            storage,
+          });
+          return;
+        }
         const createdId = action === 'nfc_order' ? String(safePayload?.order?.id || '') : '';
         const idemKey = action === 'nfc_order' ? String(safePayload?.order?.idempotencyKey || '').trim() : '';
         const savedOrder = action === 'nfc_order'

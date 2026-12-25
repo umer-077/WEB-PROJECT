@@ -54,7 +54,7 @@ function AnimatedRoutes() {
             <Route path="/order-at-table" element={<CustomerApp />} />
             <Route path="/t" element={<CustomerApp />} />
             <Route path="/t/:tableNumber" element={<CustomerApp />} />
-            <Route path="/reserve" element={<Navigate to="/menu" replace />} />
+            <Route path="/reserve" element={<CustomerApp />} />
             <Route path="/order/:orderId" element={<CustomerApp />} />
 
             {/* Private Internal POS & CRM Terminal (unlinked from customer website) */}
