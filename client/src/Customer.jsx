@@ -31,14 +31,70 @@ const BaristaVoiceAgent = lazy(() =>
 function readGuestProfile() {
   try {
     const raw = JSON.parse(localStorage.getItem('brew-house-guest-profile') || 'null');
-    return raw && typeof raw === 'object' ? raw : { name: '', phone: '' };
-  } catch { return { name: '', phone: '' }; }
+    return raw && typeof raw === 'object' ? { name: '', phone: '', email: '', ...raw } : { name: '', phone: '', email: '' };
+  } catch { return { name: '', phone: '', email: '' }; }
 }
 
-function saveGuestProfile(name, phone) {
+function saveGuestProfile(name, phone, email = undefined) {
   try {
-    localStorage.setItem('brew-house-guest-profile', JSON.stringify({ name: String(name || '').trim(), phone: String(phone || '').trim() }));
+    const existing = readGuestProfile();
+    const nextEmail = email !== undefined ? String(email || '').trim() : (existing.email || '');
+    localStorage.setItem('brew-house-guest-profile', JSON.stringify({
+      name: String(name || '').trim(),
+      phone: String(phone || '').trim(),
+      email: nextEmail,
+    }));
   } catch { /* ignore */ }
+}
+
+const CUSTOMER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+async function triggerOrderConfirmationEmail({
+  to,
+  customerName,
+  orderId,
+  orderNumber,
+  tableNumber,
+  items,
+  subtotal,
+  tax,
+  total,
+  paymentMethod,
+}) {
+  const cleanEmail = String(to || '').trim().toLowerCase();
+  if (!CUSTOMER_EMAIL_RE.test(cleanEmail)) return null;
+  try {
+    const orderUrl = typeof window !== 'undefined'
+      ? `${window.location.origin}/order/${encodeURIComponent(String(orderId || ''))}`
+      : '';
+    const res = await fetch('/api/send-order-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        to: cleanEmail,
+        customerName,
+        orderId,
+        orderNumber,
+        tableNumber,
+        items,
+        subtotal,
+        tax,
+        total,
+        paymentMethod,
+        orderUrl,
+        googleReviewUrl: SITE_CONFIG.googleReviewUrl,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (data?.ok) {
+      try {
+        sessionStorage.setItem(`brew-house-email-receipt:${orderId}`, JSON.stringify(data));
+      } catch { /* ignore */ }
+    }
+    return data;
+  } catch {
+    return null;
+  }
 }
 
 function rememberedTable(fallback = '') {
@@ -655,6 +711,7 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
   const savedGuest = useMemo(() => readGuestProfile(), []);
   const [name, setName] = useState(savedGuest.name || '');
   const [phone, setPhone] = useState(savedGuest.phone || '');
+  const [email, setEmail] = useState(savedGuest.email || '');
   const [rememberMe, setRememberMe] = useState(true);
   const [orderNote, setOrderNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('counter');
@@ -702,6 +759,7 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
     }
     const cleanName = name.trim();
     const cleanPhone = phone.trim();
+    const cleanEmail = email.trim().toLowerCase();
     if (!cleanName) {
       setError('Please enter your name.');
       return;
@@ -710,32 +768,38 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
       setError('Please enter a valid phone number (at least 7 digits).');
       return;
     }
+    if (cleanEmail && !CUSTOMER_EMAIL_RE.test(cleanEmail)) {
+      setError('Please enter a valid email address (or leave the email field blank).');
+      return;
+    }
     setError('');
     setSubmitting(true);
     const attemptKey = idempotencyKeyRef.current;
     const verifiedKey = nfcKey || rememberedTableKey(cleanTable);
-    if (rememberMe) saveGuestProfile(cleanName, cleanPhone);
+    if (rememberMe) saveGuestProfile(cleanName, cleanPhone, cleanEmail);
     try {
       // Customer table & NFC key validated server-side; idempotencyKey prevents double-tap duplicate orders/KOTs
       const result = await api('/api/orders', { method: 'POST', body: {
         tableNumber: cleanTable,
         nfcKey: verifiedKey,
         idempotencyKey: attemptKey,
-        customerName: cleanName, phone: cleanPhone, paymentMethod,
+        customerName: cleanName, phone: cleanPhone, email: cleanEmail || undefined, paymentMethod,
         orderNote: orderNote.trim(),
         items: lines.map((line) => ({ id: line.id, quantity: line.quantity, size: line.options.size, milk: line.options.milk, extraShot: line.options.extraShot, syrup: line.options.syrup, addOn: line.options.addOn, itemNote: line.options.itemNote })),
       } });
       const orderId = result?.id || result?._id;
       if (!orderId) throw new Error('The order was accepted but no order ID was returned. Please ask a staff member for help.');
+      const resolvedOrderNum = result.orderNumber || `BH-${Math.floor(1000 + Math.random() * 9000)}`;
       recordNfcOrderToPos({
         id: orderId,
         idempotencyKey: attemptKey,
         nfcKey: verifiedKey,
-        orderNumber: result.orderNumber || `BH-${Math.floor(1000 + Math.random() * 9000)}`,
+        orderNumber: resolvedOrderNum,
         accessToken: result.accessToken || '',
         tableNumber: cleanTable,
         customerName: cleanName,
         phone: cleanPhone,
+        email: cleanEmail,
         paymentMethod,
         orderNote: orderNote.trim(),
         status: 'PENDING',
@@ -745,11 +809,24 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
         items: lines,
         createdAt: result.createdAt || new Date().toISOString(),
       });
+      const emailPayload = cleanEmail ? {
+        to: cleanEmail,
+        customerName: cleanName,
+        orderId,
+        orderNumber: resolvedOrderNum,
+        tableNumber: cleanTable,
+        items: lines,
+        subtotal,
+        tax,
+        total,
+        paymentMethod,
+      } : null;
+      const emailResult = emailPayload ? await triggerOrderConfirmationEmail(emailPayload) : null;
       idempotencyKeyRef.current = generateCheckoutIdempotencyKey();
       clear();
       const token = result.accessToken || '';
-      saveLastOrder({ id: orderId, token, orderNumber: result.orderNumber || '', tableNumber: cleanTable });
-      navigate(`/order/${encodeURIComponent(orderId)}${token ? `?token=${encodeURIComponent(token)}` : ''}`, { state: { orderNumber: result.orderNumber, total } });
+      saveLastOrder({ id: orderId, token, orderNumber: resolvedOrderNum, tableNumber: cleanTable });
+      navigate(`/order/${encodeURIComponent(orderId)}${token ? `?token=${encodeURIComponent(token)}` : ''}`, { state: { orderNumber: resolvedOrderNum, total, customerEmail: cleanEmail, emailResult } });
     } catch (submitError) {
       if (submitError?.status && submitError.status >= 400 && submitError.status < 500) {
         setError(submitError.message || 'Could not place your order.');
@@ -761,13 +838,25 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
       recordNfcOrderToPos({
         id: localId, idempotencyKey: attemptKey, nfcKey: verifiedKey,
         orderNumber, accessToken: localToken, tableNumber: cleanTable,
-        customerName: cleanName, phone: cleanPhone, paymentMethod, orderNote: orderNote.trim(),
+        customerName: cleanName, phone: cleanPhone, email: cleanEmail, paymentMethod, orderNote: orderNote.trim(),
         status: 'PENDING', subtotal, tax, total, items: lines, createdAt: new Date().toISOString(),
       });
+      const emailResult = cleanEmail ? await triggerOrderConfirmationEmail({
+        to: cleanEmail,
+        customerName: cleanName,
+        orderId: localId,
+        orderNumber,
+        tableNumber: cleanTable,
+        items: lines,
+        subtotal,
+        tax,
+        total,
+        paymentMethod,
+      }) : null;
       idempotencyKeyRef.current = generateCheckoutIdempotencyKey();
       clear();
       saveLastOrder({ id: localId, token: localToken, orderNumber, tableNumber: cleanTable });
-      navigate(`/order/${encodeURIComponent(localId)}?token=${encodeURIComponent(localToken)}`, { state: { orderNumber, total } });
+      navigate(`/order/${encodeURIComponent(localId)}?token=${encodeURIComponent(localToken)}`, { state: { orderNumber, total, customerEmail: cleanEmail, emailResult } });
     } finally { setSubmitting(false); }
   }
 
@@ -815,6 +904,15 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
         <form className="checkout-form" onSubmit={submitOrder}>
           <div className="totals"><div><span>Subtotal</span><b>{money(subtotal)}</b></div><div><span>GST ({activeTaxRate}% {paymentMethod === 'counter' ? 'Cash' : 'Card/Digital'})</span><b>{money(tax)}</b></div><div className="grand-total"><span>Total</span><b>{money(total)}</b></div></div>
           <div className="form-grid"><Field label="Your name" autoComplete="name" required maxLength={80} value={name} onChange={(event) => { setName(event.target.value); if (error) setError(''); }} /><Field label="Phone (for stamps & receipt)" type="tel" autoComplete="tel" required pattern="[0-9+\- ]{7,20}" title="Enter a valid phone number" value={phone} onChange={(event) => { setPhone(event.target.value); if (error) setError(''); }} /></div>
+          <Field
+            label="Email (optional — order confirmation & Google review link)"
+            type="email"
+            autoComplete="email"
+            maxLength={120}
+            placeholder="you@example.com"
+            value={email}
+            onChange={(event) => { setEmail(event.target.value); if (error) setError(''); }}
+          />
           <label className="check-row" style={{ marginBottom: 8 }}><input id="basket-remember-me" name="rememberGuest" type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} /> Remember my details for 2-tap checkout next time</label>
           <TextAreaField label="Order note" placeholder="Anything else we should know?" maxLength={300} value={orderNote} onChange={(event) => setOrderNote(event.target.value)} />
           <fieldset className="payment-options">
@@ -1836,6 +1934,17 @@ function StatusPage() {
   const [error, setError] = useState('');
   const guestProfile = useMemo(() => readGuestProfile(), []);
   const viaQr = useMemo(() => rememberedViaQr(), []);
+  const [emailInfo, setEmailInfo] = useState(() => {
+    if (location.state?.emailResult) return location.state.emailResult;
+    try {
+      const saved = sessionStorage.getItem(`brew-house-email-receipt:${orderId}`);
+      return saved ? JSON.parse(saved) : null;
+    } catch { return null; }
+  });
+  const [emailInput, setEmailInput] = useState(() => location.state?.customerEmail || guestProfile.email || '');
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailError, setEmailError] = useState('');
+  const [showEmailPreview, setShowEmailPreview] = useState(false);
   useEffect(() => {
     document.title = `Order Tracker — ${SITE_CONFIG.fullName}`;
     loadPublicSettings().then(setSettings);
@@ -2106,17 +2215,142 @@ function StatusPage() {
                   </Notice>
                 )}
                 {error && <Notice tone="error">{error}</Notice>}
-                {!cancelled && (normalizedState === 'Served' || normalizedState === 'Ready') && (
-                  <div className="review-cta-block">
+
+                {/* Email Confirmation Notification Status + On-Demand Email Receipt Sender */}
+                {!cancelled && (
+                  <div
+                    style={{
+                      margin: '16px 0',
+                      padding: '14px 16px',
+                      borderRadius: 16,
+                      background: '#FFFDF8',
+                      border: '1.5px solid rgba(59, 33, 23, 0.22)',
+                      textAlign: 'left',
+                    }}
+                  >
+                    {emailInfo?.ok ? (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                        <div>
+                          <strong style={{ display: 'block', fontSize: 13.5, color: '#166534' }}>
+                            {emailInfo.delivered
+                              ? `✓ Order confirmation emailed to ${emailInfo.to}`
+                              : `✓ Confirmation email ready for ${emailInfo.to}`}
+                          </strong>
+                          <small style={{ color: '#5C4033', fontSize: 12 }}>
+                            Includes your itemized receipt, live tracker link, and Google Maps review invite.
+                          </small>
+                        </div>
+                        {emailInfo.previewHtml && (
+                          <button
+                            type="button"
+                            className="hb-bistro-note-chip"
+                            onClick={() => setShowEmailPreview(true)}
+                          >
+                            Preview Email
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const clean = emailInput.trim().toLowerCase();
+                          if (!CUSTOMER_EMAIL_RE.test(clean)) {
+                            setEmailError('Please enter a valid email address.');
+                            return;
+                          }
+                          setEmailError('');
+                          setSendingEmail(true);
+                          saveGuestProfile(guestProfile.name || order?.customerName || '', guestProfile.phone || order?.phone || '', clean);
+                          const itemsSub = Number(order?.subtotal) || (order?.items || []).reduce((s, i) => s + (Number(i.unitPrice ?? i.price) || 0) * (Number(i.quantity) || 1), 0);
+                          const payLow = String(order?.paymentMethod || '').toLowerCase();
+                          const gstPct = !payLow || payLow.includes('cash') || payLow === 'counter' ? 16 : 5;
+                          const estTax = Number(order?.tax) || Math.round((itemsSub * gstPct) / 100);
+                          const estTotal = Number(order?.grandTotal ?? order?.total) || (itemsSub + estTax);
+                          const res = await triggerOrderConfirmationEmail({
+                            to: clean,
+                            customerName: order?.customerName || order?.guestName || guestProfile.name || 'Guest',
+                            orderId,
+                            orderNumber: order?.orderNumber || location.state?.orderNumber || 'BH-ORDER',
+                            tableNumber: order?.tableNumber || tableNumber,
+                            items: order?.items || [],
+                            subtotal: itemsSub,
+                            tax: estTax,
+                            total: estTotal,
+                            paymentMethod: order?.paymentMethod || 'counter',
+                          });
+                          setSendingEmail(false);
+                          if (res?.ok) setEmailInfo(res);
+                          else setEmailError('Could not send confirmation email right now.');
+                        }}
+                        style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                      >
+                        <strong style={{ fontSize: 13.5, color: '#3B2117' }}>Want this order confirmation in your inbox?</strong>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                          <input
+                            type="email"
+                            value={emailInput}
+                            onChange={(e) => { setEmailInput(e.target.value); setEmailError(''); }}
+                            placeholder="Enter your email address…"
+                            aria-label="Email address for order confirmation"
+                            className="hb-bistro-input"
+                            style={{ flex: '1 1 200px', minWidth: 0 }}
+                          />
+                          <button
+                            type="submit"
+                            disabled={sendingEmail}
+                            className="hb-bistro-submit-btn"
+                            style={{ padding: '10px 16px', fontSize: 13 }}
+                          >
+                            {sendingEmail ? 'Sending…' : 'Send Confirmation Email'}
+                          </button>
+                        </div>
+                        {emailError && <small style={{ color: '#B83A2E', fontWeight: 700 }}>{emailError}</small>}
+                      </form>
+                    )}
+                  </div>
+                )}
+
+                {/* Always-Accessible Google Maps Review Card on Order Confirmation */}
+                {!cancelled && (
+                  <div
+                    className="review-cta-block"
+                    style={{
+                      margin: '16px 0',
+                      padding: '16px 18px',
+                      borderRadius: 16,
+                      background: '#FEF6E4',
+                      border: '1.5px solid #D99B16',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <div style={{ fontSize: 17, letterSpacing: 2, color: '#D99B16', marginBottom: 4 }} aria-hidden="true">★★★★★</div>
+                    <strong style={{ display: 'block', fontSize: 15, color: '#3B2117', marginBottom: 4 }}>
+                      Loving Brew House Cafe?
+                    </strong>
+                    <p style={{ margin: '0 0 12px', fontSize: 13, color: '#5C4033' }}>
+                      Help fellow coffee lovers find us in Gulberg III — tap below to leave a quick Google Maps review!
+                    </p>
                     <DoodleButton
                       shape="ticket"
                       tone="cherry"
-                      href={`https://search.google.com/local/writereview?placeid=${encodeURIComponent(settings?.googlePlaceId || 'ChIJN1t_tDeuEmsRUsoyG83frY4')}`}
+                      href={SITE_CONFIG.googleReviewUrl}
                     >
-                      ★ Review us on Google →
+                      ★ Leave a Google Maps Review →
                     </DoodleButton>
                   </div>
                 )}
+
+                {showEmailPreview && emailInfo?.previewHtml && (
+                  <Modal open title={`Order Confirmation Email (${emailInfo.to})`} onClose={() => setShowEmailPreview(false)}>
+                    <iframe
+                      title="Order confirmation email preview"
+                      srcDoc={emailInfo.previewHtml}
+                      style={{ width: '100%', height: 500, border: '1px solid #E2D5C5', borderRadius: 12, background: '#FBF4E8' }}
+                    />
+                  </Modal>
+                )}
+
                 {!cancelled && <PrivateFeedbackBox orderNumber={order?.orderNumber || ''} defaultName={guestProfile.name} defaultPhone={guestProfile.phone} />}
               </section>
             </Reveal>

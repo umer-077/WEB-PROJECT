@@ -12,6 +12,7 @@ export const SITE_CONFIG = {
   email: 'hello@brewhouse.pk',
   instagramHandle: '@brewhouselahore',
   instagramUrl: 'https://instagram.com/brewhouselahore',
+  googleReviewUrl: 'https://www.google.com/maps/search/?api=1&query=Brew+House+Cafe+MM+Alam+Road+Gulberg+III+Lahore',
   nfcDemoHref: '/table',
   announcement: {
     enabled: false,
