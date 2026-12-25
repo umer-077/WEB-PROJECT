@@ -73,10 +73,14 @@ export default async function handler(req, res) {
     res.status(400).json({ ok: false, error: 'Invalid JSON request body.' });
     return;
   }
-
-  const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
-  if (isProduction && !hasConfiguredStaffPasswords()) {
-    res.status(503).json({ ok: false, error: 'Staff authentication passwords are not configured on the server.' });
+  if (!hasConfiguredStaffPasswords()) {
+    const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+    res.status(503).json({
+      ok: false,
+      error: isProduction
+        ? 'Staff authentication passwords are not configured on the server.'
+        : 'Staff passwords are not configured. Add STAFF_OWNER_PASSWORD, STAFF_MANAGER_PASSWORD, and STAFF_CASHIER_PASSWORD to client/.env.local and restart.',
+    });
     return;
   }
 

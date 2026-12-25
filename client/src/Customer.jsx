@@ -289,57 +289,6 @@ function CustomerHeader({ tableNumber, tableKey = '', viaQr = false, basketCount
 
                 {/* 4. Tactile Stacked Navigation Cards */}
                 <nav className="hb-qj-nav" aria-label="Quick Jump Destinations">
-                  {onTab ? (
-                    <button
-                      type="button"
-                      className="hb-qj-card"
-                      onClick={() => {
-                        setDrawerOpen(false);
-                        onTab('reserve');
-                      }}
-                    >
-                      <span className="hb-qj-icon-box" aria-hidden="true">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
-                          <line x1="16" x2="16" y1="2" y2="6" />
-                          <line x1="8" x2="8" y1="2" y2="6" />
-                          <line x1="3" x2="21" y1="10" y2="10" />
-                        </svg>
-                      </span>
-                      <span className="hb-qj-card-copy">
-                        <strong className="hb-qj-card-title" style={{ display: 'block' }}>Reserve a Seat</strong>
-                        <span className="hb-qj-card-sub" style={{ display: 'block' }}>Book a table ahead with zero deposit</span>
-                      </span>
-                      <span className="hb-qj-arrow-chip" aria-hidden="true">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M5 12h14" />
-                          <path d="m12 5 7 7-7 7" />
-                        </svg>
-                      </span>
-                    </button>
-                  ) : (
-                    <Link to="/reserve" className="hb-qj-card" onClick={() => setDrawerOpen(false)}>
-                      <span className="hb-qj-icon-box" aria-hidden="true">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
-                          <line x1="16" x2="16" y1="2" y2="6" />
-                          <line x1="8" x2="8" y1="2" y2="6" />
-                          <line x1="3" x2="21" y1="10" y2="10" />
-                        </svg>
-                      </span>
-                      <span className="hb-qj-card-copy">
-                        <strong className="hb-qj-card-title" style={{ display: 'block' }}>Reserve a Seat</strong>
-                        <span className="hb-qj-card-sub" style={{ display: 'block' }}>Book a table ahead with zero deposit</span>
-                      </span>
-                      <span className="hb-qj-arrow-chip" aria-hidden="true">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M5 12h14" />
-                          <path d="m12 5 7 7-7 7" />
-                        </svg>
-                      </span>
-                    </Link>
-                  )}
-
                   <Link to="/" className="hb-qj-card" onClick={() => setDrawerOpen(false)}>
                     <span className="hb-qj-icon-box" aria-hidden="true">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -768,24 +717,6 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
           <h2>Your basket</h2>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {onChangeTable && (
-            <button
-              type="button"
-              onClick={onChangeTable}
-              style={{
-                padding: '6px 11px',
-                borderRadius: 999,
-                border: '1.5px solid rgba(59, 33, 23, 0.2)',
-                background: '#FBF4E8',
-                color: '#3B2117',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              Switch Table ▾
-            </button>
-          )}
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close basket">×</button>
         </div>
       </div>
@@ -939,12 +870,10 @@ function MenuPage() {
     }
   }
 
-  function requireTableOrRun(actionName, runner) {
+  function requireTableOrRun(_actionName, runner) {
     const num = Number(tableNumber);
     if (!Number.isInteger(num) || num < 1 || num > 12) {
-      pendingActionRef.current = actionName;
-      setPickerHint('First tap your table number (1–12) so our staff know where to serve you.');
-      setTablePickerOpen(true);
+      setMessage('Tap the NFC card on your table to link your seat and place an order.');
       return;
     }
     runner();
@@ -1162,9 +1091,7 @@ function MenuPage() {
   async function serviceRequest(requestType, explicitTable = null) {
     const targetTable = Number(explicitTable || tableNumber);
     if (!Number.isInteger(targetTable) || targetTable < 1 || targetTable > 12) {
-      pendingActionRef.current = requestType;
-      setPickerHint('First tap your table number (1–12) so our staff know where to come.');
-      setTablePickerOpen(true);
+      setMessage('Tap the NFC card on your table first so our staff know where to come.');
       return;
     }
     setServiceBusy(true); setMessage('');
@@ -1214,15 +1141,15 @@ function MenuPage() {
           <section className="sketch-card invalid-table">
             <span className="big-doodle" aria-hidden="true"><CoffeeCupDoodle style={{ width: 92, height: 92 }} /></span>
             <span className="eyebrow">{isDisabled ? 'Table currently unavailable' : isInvalidKey ? 'Table key mismatch' : 'Table link not recognised'}</span>
-            <h1>{isDisabled ? `Table #${tableNumber} is disabled` : isInvalidKey ? 'Please choose your table below' : 'We couldn’t find that table'}</h1>
+            <h1>{isDisabled ? `Table #${tableNumber} is disabled` : isInvalidKey ? 'Please tap your table’s NFC card' : 'We couldn’t find that table'}</h1>
             <p>{isDisabled
-              ? `Table #${tableNumber} has been temporarily disabled by our staff. Please choose an active table or ask a team member for help.`
+              ? `Table #${tableNumber} has been temporarily disabled by our staff. Please ask a team member for help.`
               : isInvalidKey
-                ? `The link for Table #${tableNumber} has an expired or invalid secret key (?k=). Use our unified Table Selector to pick your table (1–12) and order right away.`
-                : `The link /t/${tableNumber || ''} is not linked to an active table (1–12) at Brew House. Pick your table below to start ordering.`}</p>
+                ? `The link for Table #${tableNumber} has an invalid or expired NFC key. Tap the NFC card on your table stand again to open your live menu.`
+                : `The link /t/${tableNumber || ''} is not linked to an active table at Brew House. Tap the NFC card on your table stand to start ordering.`}</p>
             <div className="hero-actions hb-invalid-actions">
-              <Link className="button button-primary" to="/table">Choose Your Table (1–12)</Link>
-              <Link className="button button-light" to="/reserve">Make a reservation</Link>
+              <Link className="button button-primary" to="/menu">Browse Full Menu</Link>
+              <Link className="button button-light" to="/visit">Visit &amp; Hours</Link>
             </div>
           </section>
         </main>
@@ -1358,58 +1285,60 @@ function MenuPage() {
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <h1 className="hb-qr-greeting-title" style={{ margin: 0 }}>
-                {hasSelectedTable ? `Brewed fresh for Table ${paddedTable}` : 'Choose your table to start ordering'}
+                {hasSelectedTable ? `Brewed fresh for Table ${paddedTable}` : 'Tap your table’s NFC card to order'}
               </h1>
-              <button
-                id="table-picker-pill"
-                type="button"
-                onClick={() => { setPickerHint(''); setTablePickerOpen(true); }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '8px 14px',
-                  borderRadius: 999,
-                  border: '1.5px solid rgba(251, 244, 232, 0.55)',
-                  background: hasSelectedTable ? 'rgba(251, 244, 232, 0.16)' : '#FBF4E8',
-                  color: hasSelectedTable ? '#FBF4E8' : '#A7182B',
-                  fontWeight: 800,
-                  fontSize: 13,
-                  cursor: 'pointer',
-                  backdropFilter: 'blur(4px)',
-                }}
-              >
-                <span>{hasSelectedTable ? `Table ${paddedTable}${activeTableMeta ? ` · ${activeTableMeta.seats}-top` : ''}` : 'Pick Table (1–12)'}</span>
-                <span aria-hidden="true">▾</span>
-              </button>
+              {hasSelectedTable && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '7px 14px',
+                    borderRadius: 999,
+                    border: '1.5px solid rgba(251, 244, 232, 0.5)',
+                    background: 'rgba(251, 244, 232, 0.14)',
+                    color: '#FBF4E8',
+                    fontWeight: 800,
+                    fontSize: 13,
+                  }}
+                >
+                  <span>Table {paddedTable}{activeTableMeta ? ` · ${activeTableMeta.seats}-top` : ''} · NFC</span>
+                </span>
+              )}
             </div>
             <p className="hb-qr-greeting-sub">
               {hasSelectedTable
                 ? 'Tap any item below to send it straight to our baristas.'
-                : 'One single link for every seat — tap your table number below, then order straight to the kitchen.'}
+                : 'Hold your phone near the NFC card on your table stand to link your table and place an order.'}
             </p>
           </section>
 
-          {/* 1b. Inline Fast Table Selector when guest lands on unified /table without a table picked yet */}
+          {/* 1b. NFC Card Notice when guest opens /table without tapping an NFC card */}
           {!hasSelectedTable && (
             <section
-              id="inline-table-picker"
-              aria-label="Select your table number"
+              aria-label="Tap table NFC card to order"
               style={{
                 background: '#FFFDF9',
                 border: '2px solid #A7182B',
                 borderRadius: 20,
-                padding: '16px 16px 18px',
+                padding: '16px 18px',
                 boxShadow: '0 8px 24px rgba(59, 33, 23, 0.08)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 12,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 }}>
-                <div>
-                  <strong style={{ display: 'block', fontSize: 16, color: '#3B2117' }}>Where are you seated?</strong>
-                  <span style={{ fontSize: 12.5, color: '#7a5243' }}>Tap your table number (1–12) to link your live order &amp; bill.</span>
-                </div>
+              <div>
+                <strong style={{ display: 'block', fontSize: 15.5, color: '#3B2117' }}>NFC Table Card Required to Order</strong>
+                <span style={{ fontSize: 13, color: '#684839' }}>
+                  You can browse our full menu below — tap the NFC card on your table stand whenever you’re ready to order.
+                </span>
               </div>
-              <TablePickerGrid selectedTable={selectedTable} onSelect={handleSelectTable} compact />
+              <Link className="button button-light" to="/visit" style={{ fontSize: 13, padding: '8px 14px' }}>
+                Visit &amp; Hours →
+              </Link>
             </section>
           )}
 
@@ -1727,22 +1656,10 @@ function MenuPage() {
         </motion.div>
       )}
 
-      {activeTab === 'reserve' && (
-        <motion.div
-          key="nfc-tab-reserve"
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <ReservationPage embedded />
-        </motion.div>
-      )}
     </AnimatePresence>
 
     {/* 7. Sticky Bottom Order Bar */}
-    {activeTab !== 'reserve' && (
-      <div className="hb-qr-bottom-bar-wrap">
+    <div className="hb-qr-bottom-bar-wrap">
         <div className="hb-qr-bottom-bar-inner">
           <button
             id="send-order-btn"
@@ -1764,14 +1681,12 @@ function MenuPage() {
           </button>
         </div>
       </div>
-    )}
 
     <AnimatePresence>
       {selectedItem && <MenuItemModal key="item-modal" item={selectedItem} onClose={() => setSelectedItem(null)} onAdd={(line) => { add(line); triggerCartBounce(); setSelectedItem(null); setMessage(`${line.name} added to your basket.`); }} />}
-      {basketOpen && <Basket key="basket-modal" tableNumber={tableNumber} nfcKey={activeKey} settings={settings} menuItems={menu.items} onAddQuick={(u) => { const stdOpts = { size: '', milk: '', extraShot: false, syrup: '', addOn: '', itemNote: '' }; add({ lineKey: buildCartLineKey(idOf(u), stdOpts), id: idOf(u), name: u.name, quantity: 1, unitPrice: Number(u.price || 0), options: stdOpts }); triggerCartBounce(); setMessage(`Added ${u.name} to your basket.`); }} onChangeTable={() => { setBasketOpen(false); pendingActionRef.current = 'basket'; setPickerHint('Choose the table you want this order delivered to.'); setTablePickerOpen(true); }} onClose={() => setBasketOpen(false)} />}
+      {basketOpen && <Basket key="basket-modal" tableNumber={tableNumber} nfcKey={activeKey} settings={settings} menuItems={menu.items} onAddQuick={(u) => { const stdOpts = { size: '', milk: '', extraShot: false, syrup: '', addOn: '', itemNote: '' }; add({ lineKey: buildCartLineKey(idOf(u), stdOpts), id: idOf(u), name: u.name, quantity: 1, unitPrice: Number(u.price || 0), options: stdOpts }); triggerCartBounce(); setMessage(`Added ${u.name} to your basket.`); }} onClose={() => setBasketOpen(false)} />}
       {wifiOpen && <WifiModal key="wifi-modal" settings={settings} onClose={() => setWifiOpen(false)} />}
       {tabOpen && <TableTabModal key="tab-modal" tableNumber={tableNumber} nfcKey={activeKey} onClose={() => setTabOpen(false)} />}
-      {tablePickerOpen && <TablePickerModal key="table-picker-modal" selectedTable={tableNumber} promptHint={pickerHint} onSelect={handleSelectTable} onClose={() => { pendingActionRef.current = null; setTablePickerOpen(false); }} />}
     </AnimatePresence>
 
     <Suspense fallback={null}>

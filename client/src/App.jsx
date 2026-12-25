@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect } from 'react';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { CartProvider } from './components/CartContext.jsx';
 import { HoneybunHomePage } from './honeybun/HomePage.jsx';
@@ -54,7 +54,7 @@ function AnimatedRoutes() {
             <Route path="/order-at-table" element={<CustomerApp />} />
             <Route path="/t" element={<CustomerApp />} />
             <Route path="/t/:tableNumber" element={<CustomerApp />} />
-            <Route path="/reserve" element={<CustomerApp />} />
+            <Route path="/reserve" element={<Navigate to="/menu" replace />} />
             <Route path="/order/:orderId" element={<CustomerApp />} />
 
             {/* Private Internal POS & CRM Terminal (unlinked from customer website) */}

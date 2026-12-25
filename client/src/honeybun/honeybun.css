@@ -10685,3 +10685,185 @@ html {
     border-bottom: 2px dashed rgba(59, 33, 23, 0.25) !important;
   }
 }
+
+/* ==========================================================================
+   PHONE & LAPTOP MENU OPTIMIZATION — SPACING, BORDERS & RESPONSIVE GRIDS
+   ========================================================================== */
+
+/* Public /menu card refinement & cleaner visual rhythm */
+.hb-menu-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+}
+
+.hb-menu-group.has-dotted-divider {
+  padding-top: 44px;
+  border-top: 1.5px dashed rgba(59, 33, 23, 0.28);
+}
+
+.hb-menu-two-col {
+  gap: 20px;
+}
+
+.hb-menu-row-card {
+  gap: 18px;
+  padding: 16px 20px;
+  border-radius: 20px;
+  border: 2px solid var(--hb-chocolate);
+  box-shadow: 0 4px 0 var(--hb-chocolate);
+  background: #fffdf9;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.hb-menu-row-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 7px 0 var(--hb-chocolate);
+}
+
+.hb-menu-row-thumb {
+  width: 92px;
+  height: 92px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(59, 33, 23, 0.28);
+}
+
+/* NFC / Table Menu — Clean Phone Rhythm */
+.hb-qr-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hb-qr-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.hb-qr-item {
+  background: #fffdf9;
+  border: 1.5px solid rgba(59, 33, 23, 0.22);
+  border-radius: 16px;
+  padding: 14px 15px;
+  gap: 14px;
+  box-shadow: 0 3px 0 rgba(59, 33, 23, 0.12);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.hb-qr-item:last-child {
+  border-bottom: 1.5px solid rgba(59, 33, 23, 0.22);
+}
+
+.hb-qr-item-thumb {
+  width: 72px;
+  height: 72px;
+  border-radius: 13px;
+  border: 1.5px solid rgba(59, 33, 23, 0.18);
+}
+
+/* Tablet & Laptop (>= 820px): Spacious 2-Column NFC Menu Layout */
+@media (min-width: 820px) {
+  .hb-qr-header-inner,
+  .hb-qr-main {
+    max-width: 940px !important;
+    padding-left: 28px !important;
+    padding-right: 28px !important;
+  }
+
+  .hb-qr-main {
+    gap: 22px;
+    padding-top: 24px !important;
+  }
+
+  .hb-qr-greeting {
+    padding: 24px 28px !important;
+    border-radius: 22px !important;
+  }
+
+  .hb-qr-actions {
+    gap: 12px !important;
+  }
+
+  .hb-qr-menu-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .hb-qr-item {
+    padding: 16px 18px;
+    border-radius: 18px;
+    gap: 16px;
+  }
+
+  .hb-qr-item:hover:not(.is-soldout) {
+    transform: translateY(-2px);
+    border-color: var(--hb-chocolate);
+    box-shadow: 0 5px 0 rgba(59, 33, 23, 0.18);
+  }
+
+  .hb-qr-item-thumb {
+    width: 82px;
+    height: 82px;
+    border-radius: 14px;
+  }
+
+  .hb-qr-bottom-bar-inner {
+    max-width: 600px !important;
+  }
+}
+
+/* Phone (<= 640px): Crisp Gutters & Comfortable Touch Targets */
+@media (max-width: 640px) {
+  .hb-container {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .hb-menu-sections {
+    gap: 36px;
+  }
+
+  .hb-menu-group.has-dotted-divider {
+    padding-top: 30px;
+  }
+
+  .hb-menu-two-col {
+    gap: 14px;
+  }
+
+  .hb-menu-row-card {
+    padding: 14px 15px;
+    gap: 14px;
+    border-radius: 18px;
+    box-shadow: 0 3px 0 var(--hb-chocolate);
+  }
+
+  .hb-menu-row-thumb {
+    width: 76px;
+    height: 76px;
+    border-radius: 12px;
+  }
+
+  .hb-qr-main {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+    gap: 14px;
+  }
+
+  .hb-qr-item {
+    padding: 13px 14px;
+    gap: 12px;
+    border-radius: 15px;
+  }
+
+  .hb-qr-item-thumb {
+    width: 68px;
+    height: 68px;
+  }
+}

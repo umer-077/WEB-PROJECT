@@ -92,9 +92,9 @@ export function HoneybunLayout({
         <div className="hb-header-wide hb-header-inner">
           <nav className="hb-nav-left" aria-label="Primary navigation">
             <NavLink end className={({ isActive }) => `hb-nav-link ${isActive ? 'active' : ''}`} to="/">Home</NavLink>
+            <NavLink className={({ isActive }) => `hb-nav-link ${isActive ? 'active' : ''}`} to="/menu">Menu</NavLink>
             <NavLink className={({ isActive }) => `hb-nav-link ${isActive ? 'active' : ''}`} to="/table">Order</NavLink>
             <NavLink className={({ isActive }) => `hb-nav-link ${isActive ? 'active' : ''}`} to="/visit">Visit</NavLink>
-            <NavLink className={({ isActive }) => `hb-nav-link ${isActive ? 'active' : ''}`} to="/reserve">Reserve</NavLink>
           </nav>
 
           <Link className="hb-wordmark hb-brand-lockup" to="/" aria-label="Brew House Cafe home">
@@ -204,18 +204,18 @@ export function HoneybunLayout({
                 </Link>
 
                 <nav className="hb-qj-nav" aria-label="Quick Jump Destinations">
-                  <Link to="/reserve" className="hb-qj-card" onClick={() => setDrawerOpen(false)}>
+                  <Link to="/menu" className="hb-qj-card" onClick={() => setDrawerOpen(false)}>
                     <span className="hb-qj-icon-box" aria-hidden="true">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
-                        <line x1="16" x2="16" y1="2" y2="6" />
-                        <line x1="8" x2="8" y1="2" y2="6" />
-                        <line x1="3" x2="21" y1="10" y2="10" />
+                        <path d="M10 2v2" />
+                        <path d="M14 2v2" />
+                        <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1" />
+                        <path d="M6 2v2" />
                       </svg>
                     </span>
                     <span className="hb-qj-card-copy">
-                      <strong className="hb-qj-card-title" style={{ display: 'block' }}>Reserve a Seat</strong>
-                      <span className="hb-qj-card-sub" style={{ display: 'block' }}>Book a table ahead with zero deposit</span>
+                      <strong className="hb-qj-card-title" style={{ display: 'block' }}>Full Café Menu</strong>
+                      <span className="hb-qj-card-sub" style={{ display: 'block' }}>Coffee, ramen, pastries &amp; PKR prices</span>
                     </span>
                     <span className="hb-qj-arrow-chip" aria-hidden="true">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
@@ -321,8 +321,10 @@ export function HoneybunLayout({
             <Reveal variant="text" delay={0.11} className="hb-footer-col">
               <h3>Explore</h3>
               <Link to="/">Home</Link>
+              <Link to="/menu">Full Menu</Link>
+              <Link to="/catering">Events &amp; Catering</Link>
               <Link to="/visit">Visit Us</Link>
-              <Link to="/reserve">Reserve a Table</Link>
+              <Link to="/legal">Privacy &amp; Allergens</Link>
             </Reveal>
             <Reveal variant="text" delay={0.18} className="hb-footer-col">
               <h3>Say hello</h3>

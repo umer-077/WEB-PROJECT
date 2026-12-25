@@ -92,32 +92,60 @@ function formatClock(iso) {
 
 let sharedChimeCtx = null;
 
-function playNewOrderChime() {
+function ensureAudioUnlocked() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
+    if (!AudioCtx) return null;
     if (!sharedChimeCtx || sharedChimeCtx.state === 'closed') {
       sharedChimeCtx = new AudioCtx();
     }
     if (sharedChimeCtx.state === 'suspended') {
       sharedChimeCtx.resume().catch(() => {});
     }
-    const ctx = sharedChimeCtx;
+    return sharedChimeCtx;
+  } catch {
+    return null;
+  }
+}
+
+function playNewOrderChime(kind = 'new_order') {
+  try {
+    const ctx = ensureAudioUnlocked();
+    if (!ctx || ctx.state === 'suspended') return false;
     const now = ctx.currentTime;
-    [659.25, 880].forEach((freq, i) => {
+    // Distinct, café-audible counter bell: 3-tone rising bell for new orders, 2-tone for waiter/bill
+    const notes = kind === 'waiter_call' || kind === 'bill_request'
+      ? [783.99, 1174.66]
+      : [1046.5, 1318.51, 1567.98];
+
+    notes.forEach((freq, i) => {
+      const start = now + i * 0.13;
       const osc = ctx.createOscillator();
+      const harm = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + i * 0.11);
-      gain.gain.setValueAtTime(0.001, now + i * 0.11);
-      gain.gain.exponentialRampToValueAtTime(0.08, now + i * 0.11 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.11 + 0.24);
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      harm.type = 'sine';
+      harm.frequency.setValueAtTime(freq * 2, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.26, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+
       osc.connect(gain);
+      harm.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now + i * 0.11);
-      osc.stop(now + i * 0.11 + 0.26);
+
+      osc.start(start);
+      harm.start(start);
+      osc.stop(start + 0.45);
+      harm.stop(start + 0.45);
     });
-  } catch { /* ignore */ }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function shortGuestName(fullName = '') {
@@ -148,6 +176,57 @@ function makePosIdempotencyKey() {
 /* ==========================================================================
    PRINTABLE 80mm THERMAL RECEIPT MODAL: GUEST CHECK (GC) & KITCHEN TICKET (KOT)
    ========================================================================== */
+
+function BrewHouseMark({ size = 22 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden="true"
+    >
+      {/* Subtle rising espresso aroma */}
+      <path
+        d="M12.2 10.2C12.2 8.4 13.8 8.2 13.8 6.4"
+        stroke="#E0A443"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+      <path
+        d="M17.2 9.8C17.2 7.8 18.8 7.5 18.8 5.6"
+        stroke="#E0A443"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+      {/* Handcrafted espresso cup & saucer */}
+      <path
+        d="M7.5 13.5H21.5V18.8C21.5 22.3 18.7 25 15.2 25H13.8C10.3 25 7.5 22.3 7.5 18.8V13.5Z"
+        fill="#FFFDF9"
+      />
+      <path
+        d="M21.5 15.2H23.4C25 15.2 26.2 16.4 26.2 18C26.2 19.6 25 20.8 23.4 20.8H21.2"
+        stroke="#FFFDF9"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      {/* Brass espresso crema rim */}
+      <path
+        d="M9.6 15.8H19.4"
+        stroke="#A62B1F"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+      {/* Clean bistro saucer */}
+      <path
+        d="M6.5 27.2H22.5"
+        stroke="#E0A443"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 function ThermalTicketModal({ ticket, onClose }) {
   useEffect(() => {
@@ -334,8 +413,10 @@ function StaffSignIn({ onSignedIn }) {
     setSelectedRole(card.role);
     setEmail(card.email);
     setPassword('');
-    setStatusMsg(`${card.role} selected — enter your ${card.role.toLowerCase()} password to continue.`);
+    setStatusMsg('');
   }
+
+  const activeRoleCard = roleCards.find((c) => c.role === selectedRole) || roleCards[0];
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -386,162 +467,113 @@ function StaffSignIn({ onSignedIn }) {
   return (
     <div className="bhpos-root bhpos-terracotta-grid">
       <div className="bhpos-login-shell">
-        <main className="bhpos-login-card">
-          <aside className="bhpos-login-brand">
-            <div className="bhpos-login-brand-top">
+        <main className="bhpos-login-card bhpos-login-editorial">
+          <aside className="bhpos-login-visual">
+            <img
+              src="/images/hero-bar.jpg"
+              alt=""
+              className="bhpos-login-visual-img"
+              aria-hidden="true"
+            />
+            <div className="bhpos-login-visual-veil" aria-hidden="true" />
+
+            <div className="bhpos-login-visual-content">
               <div className="bhpos-brand-row">
                 <div className="bhpos-brand-lockup">
-                  <div className="bhpos-monogram-lg">BH</div>
+                  <div className="bhpos-monogram-lg">
+                    <BrewHouseMark size={26} />
+                  </div>
                   <div>
                     <p className="bhpos-brand-name">Brew House</p>
-                    <p className="bhpos-brand-loc">MM Alam Road · Cloud POS</p>
+                    <p className="bhpos-brand-loc">Gulberg III · Lahore</p>
                   </div>
                 </div>
                 <span className="bhpos-live-pill">
                   <span className="bhpos-live-dot" aria-hidden="true" />
-                  Cloud Live
+                  Live
                 </span>
               </div>
 
-              <div>
-                <h2 className="bhpos-login-tagline">Clear roles. Live cloud orders.</h2>
-                <p className="bhpos-login-desc">
-                  Phone NFC orders sync straight to the Cashier counter in real time — every role has one clear job:
-                </p>
-
-                <div className="bhpos-org-chain" aria-label="Café hierarchy">
-                  <div className={`bhpos-org-tier ${selectedRole === 'Owner' ? 'is-highlighted' : ''}`}>
-                    <span className="bhpos-org-num">1</span>
-                    <div>
-                      <strong>Owner (Top Executive)</strong>
-                      <span>Audits Cashier Cash Flow, Manager Stock Spend, Guest CRM &amp; Shift Reset.</span>
-                    </div>
-                  </div>
-                  <div className={`bhpos-org-tier ${selectedRole === 'Manager' ? 'is-highlighted' : ''}`}>
-                    <span className="bhpos-org-num">2</span>
-                    <div>
-                      <strong>Manager (Stock &amp; Floor Supervisor)</strong>
-                      <span>Manages Stock In/Out, Low-Stock Reorders &amp; supervises Kitchen load.</span>
-                    </div>
-                  </div>
-                  <div className={`bhpos-org-tier ${selectedRole === 'Cashier' ? 'is-highlighted' : ''}`}>
-                    <span className="bhpos-org-num">3</span>
-                    <div>
-                      <strong>Cashier (Live POS, KOT &amp; Guest Check GC)</strong>
-                      <span>Receives NFC orders, Punches counter orders, prints KOT &amp; GC, settles Cash/Card/QR.</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="bhpos-login-stats">
-              <div>
-                <p className="bhpos-login-stat-label">Access Control</p>
-                <p className="bhpos-login-stat-val bhpos-text-sage">
-                  3 Staff Roles
-                </p>
-              </div>
-              <div>
-                <p className="bhpos-login-stat-label">Order Sync</p>
-                <p className="bhpos-login-stat-val bhpos-text-cream">
-                  Real-time
-                </p>
-              </div>
-              <div>
-                <p className="bhpos-login-stat-label">Tax Rules</p>
-                <p className="bhpos-login-stat-val bhpos-text-brass">
-                  PRA 16% / 5%
+              <div className="bhpos-login-visual-foot">
+                <h2 className="bhpos-login-visual-title">Crafted for<br />the floor.</h2>
+                <div className="bhpos-login-brass-rule" aria-hidden="true" />
+                <p className="bhpos-login-role-caption">
+                  <strong>{activeRoleCard.role}</strong> — {activeRoleCard.desc}
                 </p>
               </div>
             </div>
           </aside>
 
-          <section className="bhpos-login-form-pane bhpos-bistro-grid-fine">
-            <div>
-              <div className="bhpos-login-head">
-                <p className="bhpos-eyebrow">Brew House Private POS &amp; CRM</p>
-                <h1 className="bhpos-login-title">Staff sign in</h1>
-                <p className="bhpos-login-sub">
-                  Pick your role below and sign in to open your focused terminal.
-                </p>
-              </div>
+          <section className="bhpos-login-form-pane bhpos-login-form-editorial">
+            <div className="bhpos-login-head">
+              <h1 className="bhpos-login-title">Welcome back</h1>
+              <p className="bhpos-login-sub">
+                Select your terminal role to continue.
+              </p>
+            </div>
 
-              <div className="bhpos-role-box" style={{ borderTop: 0, paddingTop: 0, marginTop: 14 }}>
-                <div className="bhpos-role-head">
-                  <p className="bhpos-role-hint">1. Select your role:</p>
-                  <span className="bhpos-role-selected">{selectedRole} selected</span>
-                </div>
-
-                <div className="bhpos-role-grid" role="group" aria-label="Select staff role">
-                  {roleCards.map((card) => (
-                    <button
-                      key={card.role}
-                      type="button"
-                      onClick={() => selectQuickRole(card)}
-                      className={`bhpos-role-btn ${selectedRole === card.role ? 'is-active' : ''}`}
-                    >
-                      <span>{card.role}</span>
-                      <span className="bhpos-role-tag">{card.tag}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <form onSubmit={handleSubmit} className="bhpos-form">
-                <div className="bhpos-field">
-                  <label htmlFor="bhpos-email" className="bhpos-label">2. Staff Email</label>
-                  <input
-                    id="bhpos-email"
-                    name="email"
-                    type="email"
-                    autoComplete="username"
-                    value={email}
-                    onChange={(e) => {
-                      const nextEmail = e.target.value;
-                      setEmail(nextEmail);
-                      const low = nextEmail.trim().toLowerCase();
-                      const matched = roleCards.find((c) => c.email === low);
-                      if (matched) setSelectedRole(matched.role);
-                    }}
-                    required
-                    className="bhpos-input"
-                  />
-                </div>
-
-                <div className="bhpos-field">
-                  <div className="bhpos-field-head">
-                    <label htmlFor="bhpos-password" className="bhpos-label">3. Password</label>
-                    <button type="button" className="bhpos-text-btn" onClick={() => setShowPw((v) => !v)}>
-                      {showPw ? 'Hide' : 'Show'}
-                    </button>
-                  </div>
-                  <input
-                    id="bhpos-password"
-                    name="password"
-                    type={showPw ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your staff password"
-                    autoComplete="current-password"
-                    required
-                    className="bhpos-input"
-                  />
-                </div>
-
-                <button type="submit" disabled={busy} className="bhpos-submit-btn">
-                  {busy ? 'Verifying…' : `Open ${selectedRole} Terminal →`}
+            <div className="bhpos-role-segmented" role="group" aria-label="Select staff role">
+              {roleCards.map((card) => (
+                <button
+                  key={card.role}
+                  type="button"
+                  onClick={() => selectQuickRole(card)}
+                  className={`bhpos-role-seg-btn ${selectedRole === card.role ? 'is-active' : ''}`}
+                >
+                  {card.role}
                 </button>
-              </form>
-
-              <p className="bhpos-status-line" aria-live="polite">{statusMsg}</p>
+              ))}
             </div>
 
-            <div className="bhpos-login-footer">
-              <span className="bhpos-role-hint" style={{ fontFamily: 'var(--pos-font-mono)', fontSize: 11 }}>
-                Private Internal Terminal · Cross-Device Cloud Sync Enabled
-              </span>
-            </div>
+            <form onSubmit={handleSubmit} className="bhpos-form">
+              <div className="bhpos-field">
+                <label htmlFor="bhpos-email" className="bhpos-label">Email</label>
+                <input
+                  id="bhpos-email"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => {
+                    const nextEmail = e.target.value;
+                    setEmail(nextEmail);
+                    const low = nextEmail.trim().toLowerCase();
+                    const matched = roleCards.find((c) => c.email === low);
+                    if (matched) setSelectedRole(matched.role);
+                  }}
+                  required
+                  className="bhpos-input"
+                />
+              </div>
+
+              <div className="bhpos-field">
+                <div className="bhpos-field-head">
+                  <label htmlFor="bhpos-password" className="bhpos-label">Password</label>
+                  <button type="button" className="bhpos-text-btn" onClick={() => setShowPw((v) => !v)}>
+                    {showPw ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                <input
+                  id="bhpos-password"
+                  name="password"
+                  type={showPw ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter staff password"
+                  autoComplete="current-password"
+                  required
+                  className="bhpos-input"
+                />
+              </div>
+
+              <button type="submit" disabled={busy} className="bhpos-submit-btn">
+                {busy ? 'Verifying…' : `Sign in as ${selectedRole} →`}
+              </button>
+            </form>
+
+            {statusMsg && (
+              <p className="bhpos-status-line" role="alert" aria-live="polite">{statusMsg}</p>
+            )}
           </section>
         </main>
       </div>
@@ -553,7 +585,17 @@ function StaffSignIn({ onSignedIn }) {
    SHARED CRIMSON TOP BAR (CLEAN ROLE-SCOPED NAVIGATION + LIVE CLOUD SYNC)
    ========================================================================== */
 
-function PosTopBar({ user, metrics, syncStatus, syncing, onManualSync, onSignOut }) {
+function PosTopBar({
+  user,
+  metrics,
+  syncStatus,
+  syncing,
+  alarmEnabled,
+  audioUnlocked,
+  onToggleAlarm,
+  onManualSync,
+  onSignOut,
+}) {
   const location = useLocation();
   const path = location.pathname;
   const role = user?.role || 'cashier';
@@ -562,7 +604,7 @@ function PosTopBar({ user, metrics, syncStatus, syncing, onManualSync, onSignOut
     owner: [
       { to: PORTAL_BASE, label: 'Overview', match: (p) => p === PORTAL_BASE || p === `${PORTAL_BASE}/` || p === `${PORTAL_BASE}/overview` },
       { to: `${PORTAL_BASE}/cashflow`, label: 'Cash Flow', match: (p) => p.startsWith(`${PORTAL_BASE}/cashflow`) },
-      { to: `${PORTAL_BASE}/pos`, label: 'Live POS', badge: metrics.activeKitchenOrders.length || metrics.alertCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/pos`) || p.startsWith(`${PORTAL_BASE}/floor`) || p.startsWith(`${PORTAL_BASE}/orders`) },
+      { to: `${PORTAL_BASE}/monitor`, label: 'Live Floor', badge: metrics.activeKitchenOrders.length || metrics.alertCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/monitor`) || p.startsWith(`${PORTAL_BASE}/floor`) || p.startsWith(`${PORTAL_BASE}/orders`) },
       { to: `${PORTAL_BASE}/stock`, label: 'Stock', badge: metrics.lowStockItems.length || null, match: (p) => p.startsWith(`${PORTAL_BASE}/stock`) },
       { to: `${PORTAL_BASE}/crm`, label: 'CRM', match: (p) => p.startsWith(`${PORTAL_BASE}/crm`) },
     ],
@@ -571,7 +613,7 @@ function PosTopBar({ user, metrics, syncStatus, syncing, onManualSync, onSignOut
       { to: `${PORTAL_BASE}/monitor`, label: 'Monitor', badge: metrics.activeKitchenOrders.length || null, match: (p) => p.startsWith(`${PORTAL_BASE}/monitor`) },
     ],
     cashier: [
-      { to: `${PORTAL_BASE}/pos`, label: 'Live POS', badge: metrics.activeKitchenOrders.length || metrics.alertCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/pos`) || p.startsWith(`${PORTAL_BASE}/floor`) || p.startsWith(`${PORTAL_BASE}/orders`) },
+      { to: `${PORTAL_BASE}/monitor`, label: 'Live Floor', badge: metrics.activeKitchenOrders.length || metrics.alertCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/monitor`) || p.startsWith(`${PORTAL_BASE}/floor`) || p.startsWith(`${PORTAL_BASE}/orders`) },
       { to: `${PORTAL_BASE}/checks`, label: 'Checks', badge: metrics.settledChecksCount || null, match: (p) => p.startsWith(`${PORTAL_BASE}/checks`) },
     ],
   };
@@ -585,7 +627,9 @@ function PosTopBar({ user, metrics, syncStatus, syncing, onManualSync, onSignOut
     <header className="bhpos-topbar">
       <div className="bhpos-topbar-inner">
         <Link to={homeLink} className="bhpos-topbar-brand">
-          <div className="bhpos-monogram-sm">BH</div>
+          <div className="bhpos-monogram-sm">
+            <BrewHouseMark size={22} />
+          </div>
           <div>
             <span className="bhpos-topbar-title">Brew House POS</span>
             <span className="bhpos-topbar-loc">{user?.label || 'Staff'} Terminal</span>
@@ -599,13 +643,46 @@ function PosTopBar({ user, metrics, syncStatus, syncing, onManualSync, onSignOut
               to={item.to}
               className={`bhpos-nav-link ${item.match(path) ? 'is-active' : ''}`}
             >
-              <span>{item.label}</span>
+              <span className="bhpos-nav-label">{item.label}</span>
               {item.badge != null && <span className="bhpos-nav-badge">{item.badge}</span>}
             </Link>
           ))}
         </nav>
 
         <div className="bhpos-topbar-actions">
+          <button
+            type="button"
+            onClick={onToggleAlarm}
+            className={`bhpos-alarm-pill ${alarmEnabled ? (audioUnlocked ? 'is-on' : 'is-needs-tap') : 'is-muted'}`}
+            title={
+              !alarmEnabled
+                ? 'Order alarm muted — click to turn ON and test bell'
+                : audioUnlocked
+                  ? 'Order alarm active — click to mute'
+                  : 'Click once to enable loud browser order bell'
+            }
+            aria-pressed={alarmEnabled}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {alarmEnabled ? (
+                <>
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                </>
+              ) : (
+                <>
+                  <path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5" />
+                  <path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                  <line x1="2" x2="22" y1="2" y2="22" />
+                </>
+              )}
+            </svg>
+            <span>
+              {!alarmEnabled ? 'Muted' : audioUnlocked ? 'Alarm On' : 'Enable Bell'}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={onManualSync}
@@ -649,7 +726,7 @@ function PosTopBar({ user, metrics, syncStatus, syncing, onManualSync, onSignOut
 
 function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
   const catalog = useMemo(() => buildFallbackMenu(5, 't5r8e1'), []);
-  const [selectedTableNum, setSelectedTableNum] = useState(5);
+  const [selectedTableNum, setSelectedTableNum] = useState(null);
   const [stageFilter, setStageFilter] = useState('all');
   const [railMode, setRailMode] = useState('gc'); // 'punch' | 'gc'
   const [toast, setToast] = useState('');
@@ -752,14 +829,15 @@ function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
   const punchTax = Math.round((punchSubtotal * punchGstPct) / 100);
   const punchTotal = punchSubtotal + punchTax;
 
-  const isPunchPaidNow = selectedTableNum === 0 ? true : punchPaidNow;
+  const effectivePunchTable = selectedTableNum ?? 0;
+  const isPunchPaidNow = effectivePunchTable === 0 ? true : punchPaidNow;
   function handlePunchSubmit(e) {
     e.preventDefault();
     if (!punchCart.length) return;
     const effectivePaidNow = isPunchPaidNow;
     const nextState = punchCashierOrder({
       idempotencyKey: makePosIdempotencyKey(),
-      tableNumber: selectedTableNum,
+      tableNumber: effectivePunchTable,
       guestName: punchGuestName.trim(),
       guestPhone: punchPhone.trim(),
       items: punchCart,
@@ -777,11 +855,11 @@ function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
     setPunchNote('');
     setPunchPinned(false);
     setToast(
-      `Punched ${newestOrder?.orderNumber || ''} (${formatTableCode(selectedTableNum)}) · ${money(effectivePaidNow ? punchTotal : punchSubtotal)} → KOT fired to Kitchen & Stock deducted!`
+      `Punched ${newestOrder?.orderNumber || ''} (${formatTableCode(effectivePunchTable)}) · ${money(effectivePaidNow ? punchTotal : punchSubtotal)} → KOT fired to Kitchen & Stock deducted!`
     );
     if (effectivePaidNow && nextState.settledChecks?.[0]) {
       setLastSettledCheck(nextState.settledChecks[0]);
-    } else if (selectedTableNum > 0) {
+    } else if (effectivePunchTable > 0) {
       setRailMode('gc');
     }
   }
@@ -875,26 +953,10 @@ function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
 
   return (
     <main className="bhpos-main">
-      {/* Clear Role & 4-Step Operational Guide */}
-      <div className="bhpos-role-banner">
-        <div className="bhpos-role-banner-copy">
-          <strong>
-            {user?.role === 'owner'
-              ? 'Owner Intervention Mode — Live POS Counter'
-              : 'Cashier Front Desk — Live NFC Orders, Punching, KOT & Guest Check (GC)'}
-          </strong>
-          <span>
-            Orders placed from any customer phone appear on the left automatically. Punch walk-in/table orders or print Guest Checks (GC) on the right.
-          </span>
-        </div>
-        <div className="bhpos-stepper-inline" aria-label="Order workflow">
-          <span className={`bhpos-stepper-node ${metrics.awaitingApprovalCount > 0 ? 'is-live' : ''}`}>1. NFC / Punch</span>
-          <span className="bhpos-stepper-sep" aria-hidden="true">→</span>
-          <span className="bhpos-stepper-node">2. ✓ OK &amp; KOT</span>
-          <span className="bhpos-stepper-sep" aria-hidden="true">→</span>
-          <span className="bhpos-stepper-node">3. Brew &amp; Serve</span>
-          <span className="bhpos-stepper-sep" aria-hidden="true">→</span>
-          <span className="bhpos-stepper-node">4. Print GC &amp; Pay</span>
+      <div className="bhpos-page-head">
+        <div>
+          <h1 className="bhpos-page-title">Live POS</h1>
+          <p className="bhpos-page-sub">Live table floor, NFC orders, KOT dispatch, and checks</p>
         </div>
       </div>
 
@@ -1220,7 +1282,7 @@ function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
                 <div>
                   <p className="bhpos-eyebrow" style={{ color: 'var(--pos-sage)' }}>Step 1 · Cashier Order Punch</p>
                   <h2 className="bhpos-panel-title" style={{ fontSize: 20 }}>
-                    {selectedTableNum === 0 ? 'Counter / Takeaway' : `Punch for ${formatTableCode(selectedTableNum)}`}
+                    {effectivePunchTable === 0 ? 'Counter / Takeaway' : `Punch for ${formatTableCode(effectivePunchTable)}`}
                   </h2>
                 </div>
                 <span className="bhpos-badge bhpos-badge-brass bhpos-tabular">
@@ -1233,7 +1295,7 @@ function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
                   id="bhpos-inline-table"
                   name="inlineTable"
                   aria-label="Select table for order punch"
-                  value={selectedTableNum}
+                  value={effectivePunchTable}
                   onChange={(e) => handleSelectTable(Number(e.target.value))}
                   className="bhpos-dark-input"
                 >
@@ -1363,16 +1425,16 @@ function UnifiedPosCounterView({ posState, metrics, user, onPrintTicket }) {
                   <input id="bhpos-inline-pin" name="inlinePin" type="checkbox" checked={punchPinned} onChange={(e) => setPunchPinned(e.target.checked)} />
                   📌 Rush / Pin
                 </label>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: selectedTableNum === 0 ? 'not-allowed' : 'pointer', opacity: selectedTableNum === 0 ? 0.85 : 1 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: effectivePunchTable === 0 ? 'not-allowed' : 'pointer', opacity: effectivePunchTable === 0 ? 0.85 : 1 }}>
                   <input
                     id="bhpos-inline-paid"
                     name="inlinePaid"
                     type="checkbox"
-                    checked={selectedTableNum === 0 ? true : punchPaidNow}
-                    disabled={selectedTableNum === 0}
+                    checked={effectivePunchTable === 0 ? true : punchPaidNow}
+                    disabled={effectivePunchTable === 0}
                     onChange={(e) => setPunchPaidNow(e.target.checked)}
                   />
-                  {selectedTableNum === 0 ? 'Paid Now (Counter settles immediately)' : 'Paid Now (Generate GC)'}
+                  {effectivePunchTable === 0 ? 'Paid Now (Counter settles immediately)' : 'Paid Now (Generate GC)'}
                 </label>
               </div>
 
@@ -1728,8 +1790,8 @@ function OwnerOverviewView({ posState, metrics }) {
         </div>
 
         <div className="bhpos-head-meta">
-          <button type="button" onClick={() => navigate(`${PORTAL_BASE}/pos`)} className="bhpos-btn-crimson">
-            Open Live POS →
+          <button type="button" onClick={() => navigate(`${PORTAL_BASE}/monitor`)} className="bhpos-btn-crimson">
+            Live Floor →
           </button>
           {!confirmClear ? (
             <button type="button" onClick={() => setConfirmClear(true)} className="bhpos-btn-ivory">
@@ -1769,7 +1831,7 @@ function OwnerOverviewView({ posState, metrics }) {
 
         <button
           type="button"
-          onClick={() => navigate(`${PORTAL_BASE}/pos`)}
+          onClick={() => navigate(`${PORTAL_BASE}/monitor`)}
           className="bhpos-kpi-card is-interactive"
         >
           <div className="bhpos-kpi-top">
@@ -2824,7 +2886,41 @@ export default function StaffApp() {
   const [syncStatus, setSyncStatus] = useState(() => getPosSyncStatus());
   const [syncing, setSyncing] = useState(false);
   const [activeTicket, setActiveTicket] = useState(null);
+  const [alarmEnabled, setAlarmEnabled] = useState(() => {
+    try {
+      return localStorage.getItem('bh-pos-alarm-enabled') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [alarmSilencedUntilEvent, setAlarmSilencedUntilEvent] = useState(0);
+  const alarmEnabledRef = useRef(alarmEnabled);
   const lastEventTsRef = useRef(posState.lastEvent?.at || 0);
+
+  useEffect(() => {
+    alarmEnabledRef.current = alarmEnabled;
+    try {
+      localStorage.setItem('bh-pos-alarm-enabled', String(alarmEnabled));
+    } catch { /* ignore */ }
+  }, [alarmEnabled]);
+
+  // Unlock browser Web Audio on first user interaction so order bells never fail silently
+  useEffect(() => {
+    if (!user || audioUnlocked) return undefined;
+    const unlock = () => {
+      const ctx = ensureAudioUnlocked();
+      if (ctx && ctx.state === 'running') {
+        setAudioUnlocked(true);
+      }
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [user, audioUnlocked]);
 
   useEffect(() => {
     const prevTitle = document.title;
@@ -2858,7 +2954,11 @@ export default function StaffApp() {
       if (ev && ev.at > lastEventTsRef.current) {
         lastEventTsRef.current = ev.at;
         if (ev.type === 'new_order' || ev.type === 'waiter_call' || ev.type === 'bill_request') {
-          playNewOrderChime();
+          setAlarmSilencedUntilEvent(0);
+          if (alarmEnabledRef.current) {
+            const played = playNewOrderChime(ev.type);
+            if (played) setAudioUnlocked(true);
+          }
         }
       }
     });
@@ -2870,6 +2970,60 @@ export default function StaffApp() {
   }, [user]);
 
   const metrics = useMemo(() => getComputedPosMetrics(posState), [posState]);
+  const pendingAlarmCount = (metrics.awaitingApprovalCount || 0) + (metrics.alertCount || 0);
+  const isAlarmRinging = Boolean(
+    user
+    && pendingAlarmCount > 0
+    && alarmSilencedUntilEvent < (posState.lastEvent?.at || 1)
+  );
+
+  // Repeat audible order bell every 8s while unacknowledged NFC orders or waiter/bill calls wait
+  useEffect(() => {
+    if (!isAlarmRinging || !alarmEnabled) return undefined;
+    const kind = metrics.awaitingApprovalCount > 0 ? 'new_order' : 'waiter_call';
+    const intervalId = window.setInterval(() => {
+      if (alarmEnabledRef.current) {
+        const played = playNewOrderChime(kind);
+        if (played) setAudioUnlocked(true);
+      }
+    }, 8000);
+    return () => window.clearInterval(intervalId);
+  }, [isAlarmRinging, alarmEnabled, metrics.awaitingApprovalCount]);
+
+  // Flash browser tab title when new orders or table calls are waiting
+  useEffect(() => {
+    if (!user) return undefined;
+    if (pendingAlarmCount > 0) {
+      document.title = `(${pendingAlarmCount}) NEW ORDER — Brew House POS`;
+    } else {
+      document.title = 'Brew House — Private POS & CRM Terminal';
+    }
+    return undefined;
+  }, [user, pendingAlarmCount]);
+
+  function handleToggleAlarm() {
+    if (alarmEnabled && !audioUnlocked) {
+      const ctx = ensureAudioUnlocked();
+      if (ctx) {
+        ctx.resume?.().then(() => {
+          setAudioUnlocked(true);
+          playNewOrderChime('new_order');
+        }).catch(() => {});
+      }
+      return;
+    }
+    const next = !alarmEnabled;
+    setAlarmEnabled(next);
+    if (next) {
+      const ctx = ensureAudioUnlocked();
+      if (ctx) {
+        ctx.resume?.().then(() => {
+          setAudioUnlocked(true);
+          playNewOrderChime('new_order');
+        }).catch(() => {});
+      }
+    }
+  }
 
   async function handleManualSync() {
     setSyncing(true);
@@ -2916,9 +3070,54 @@ export default function StaffApp() {
           metrics={metrics}
           syncStatus={syncStatus}
           syncing={syncing}
+          alarmEnabled={alarmEnabled}
+          audioUnlocked={audioUnlocked}
+          onToggleAlarm={handleToggleAlarm}
           onManualSync={handleManualSync}
           onSignOut={handleSignOut}
         />
+
+        {pendingAlarmCount > 0 && (
+          <div
+            className={`bhpos-alarm-banner ${isAlarmRinging ? 'is-ringing' : ''}`}
+            role="alert"
+            aria-live="assertive"
+          >
+            <div className="bhpos-alarm-banner-inner">
+              <div className="bhpos-alarm-banner-copy">
+                <span className="bhpos-alarm-pulse" aria-hidden="true" />
+                <strong>
+                  {metrics.awaitingApprovalCount > 0
+                    ? `${plural(metrics.awaitingApprovalCount, 'New NFC Order')} Awaiting Approval`
+                    : `${plural(metrics.alertCount, 'Table Alert')} Needs Attention`}
+                </strong>
+                {metrics.awaitingApprovalCount > 0 && metrics.alertCount > 0 && (
+                  <span className="bhpos-alarm-meta">
+                    · {plural(metrics.alertCount, 'table alert')}
+                  </span>
+                )}
+              </div>
+              <div className="bhpos-alarm-banner-actions">
+                <button
+                  type="button"
+                  onClick={() => navigate(role === 'cashier' ? `${PORTAL_BASE}/pos` : `${PORTAL_BASE}/monitor`)}
+                  className="bhpos-alarm-cta"
+                >
+                  {role === 'cashier' ? 'Review Orders →' : 'View Live Floor →'}
+                </button>
+                {isAlarmRinging && (
+                  <button
+                    type="button"
+                    onClick={() => setAlarmSilencedUntilEvent(posState.lastEvent?.at || Date.now())}
+                    className="bhpos-alarm-silence"
+                  >
+                    Silence
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         <Routes>
           <Route
@@ -2948,14 +3147,14 @@ export default function StaffApp() {
           <Route
             path="pos"
             element={
-              role === 'owner' || role === 'cashier'
+              role === 'cashier'
                 ? <UnifiedPosCounterView posState={posState} metrics={metrics} user={user} onPrintTicket={setActiveTicket} />
-                : <Navigate to={fallbackRoute} replace />
+                : <Navigate to={`${PORTAL_BASE}/monitor`} replace />
             }
           />
           {/* Backwards-compatible redirects from old /floor and /orders routes */}
-          <Route path="floor" element={<Navigate to={role === 'manager' ? `${PORTAL_BASE}/monitor` : `${PORTAL_BASE}/pos`} replace />} />
-          <Route path="orders" element={<Navigate to={role === 'manager' ? `${PORTAL_BASE}/monitor` : `${PORTAL_BASE}/pos`} replace />} />
+          <Route path="floor" element={<Navigate to={role === 'cashier' ? `${PORTAL_BASE}/pos` : `${PORTAL_BASE}/monitor`} replace />} />
+          <Route path="orders" element={<Navigate to={role === 'cashier' ? `${PORTAL_BASE}/pos` : `${PORTAL_BASE}/monitor`} replace />} />
           <Route
             path="checks"
             element={

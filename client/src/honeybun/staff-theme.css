@@ -3221,3 +3221,285 @@
 .bhpos-root .bhpos-ledger-row:hover {
   background: rgba(245, 236, 216, 0.65);
 }
+
+/* Editorial Two-Pane Hospitality Bistro Sign-In */
+.bhpos-login-editorial {
+  max-width: 820px;
+  border-radius: 20px;
+  border: 2px solid var(--pos-espresso);
+  box-shadow: 0 18px 44px rgba(30, 18, 13, 0.34), 0 6px 0 var(--pos-espresso);
+}
+
+@media (min-width: 768px) {
+  .bhpos-login-editorial {
+    grid-template-columns: 11fr 12fr;
+  }
+}
+
+.bhpos-login-visual {
+  position: relative;
+  min-height: 210px;
+  background: var(--pos-espresso);
+  color: var(--pos-on-espresso);
+  overflow: hidden;
+  border-bottom: 2px solid var(--pos-espresso);
+}
+
+@media (min-width: 768px) {
+  .bhpos-login-visual {
+    min-height: 480px;
+    border-bottom: 0;
+    border-right: 2px solid var(--pos-espresso);
+  }
+}
+
+.bhpos-login-visual-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.03);
+  filter: saturate(0.88) contrast(1.06);
+}
+
+.bhpos-login-visual-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(30, 18, 13, 0.78) 0%,
+    rgba(30, 18, 13, 0.48) 46%,
+    rgba(30, 18, 13, 0.92) 100%
+  );
+}
+
+.bhpos-login-visual-content {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.bhpos-login-visual-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bhpos-login-visual-title {
+  margin: 0;
+  font-family: var(--pos-font-display);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--pos-ivory);
+}
+
+.bhpos-login-brass-rule {
+  width: 44px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--pos-brass);
+}
+
+.bhpos-login-role-caption {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(247, 239, 226, 0.88);
+}
+
+.bhpos-login-role-caption strong {
+  color: var(--pos-brass);
+}
+
+.bhpos-login-form-editorial {
+  background: var(--pos-ivory);
+  padding: 30px 28px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+  border-bottom: 0 !important;
+}
+
+@media (min-width: 768px) {
+  .bhpos-login-form-editorial {
+    padding: 36px 36px 38px;
+  }
+}
+
+.bhpos-role-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 5px;
+  background: var(--pos-linen);
+  border: 1.5px solid var(--pos-espresso);
+  border-radius: 12px;
+}
+
+.bhpos-role-seg-btn {
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--pos-espresso);
+  font-size: 13px;
+  font-weight: 700;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.bhpos-role-seg-btn:hover {
+  background: rgba(255, 253, 249, 0.72);
+}
+
+.bhpos-role-seg-btn.is-active {
+  background: var(--pos-espresso);
+  color: var(--pos-ivory);
+  border-color: var(--pos-espresso);
+  box-shadow: 0 2px 0 rgba(30, 18, 13, 0.35);
+}
+
+/* ==========================================================================
+   LIVE ORDER ALARM PILL & UNMISSABLE ALERT BANNER (BISTRO PALETTE)
+   ========================================================================== */
+
+.bhpos-alarm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 253, 249, 0.38);
+  background: rgba(30, 18, 13, 0.28);
+  color: var(--pos-on-crimson);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.bhpos-alarm-pill:hover {
+  background: rgba(30, 18, 13, 0.45);
+}
+
+.bhpos-alarm-pill.is-needs-tap {
+  background: var(--pos-brass);
+  color: var(--pos-on-brass);
+  border-color: var(--pos-espresso);
+}
+
+.bhpos-alarm-pill.is-muted {
+  opacity: 0.72;
+}
+
+.bhpos-alarm-banner {
+  background: var(--pos-espresso);
+  color: var(--pos-ivory);
+  border-bottom: 2px solid var(--pos-brass);
+}
+
+.bhpos-alarm-banner.is-ringing {
+  animation: bhposAlarmGlow 1.6s ease-in-out infinite;
+}
+
+@keyframes bhposAlarmGlow {
+  0%, 100% {
+    background: var(--pos-espresso);
+  }
+  50% {
+    background: #3d1610;
+  }
+}
+
+.bhpos-alarm-banner-inner {
+  max-width: 1152px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+@media (min-width: 768px) {
+  .bhpos-alarm-banner-inner {
+    padding: 10px 24px;
+  }
+}
+
+.bhpos-alarm-banner-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+.bhpos-alarm-meta {
+  color: var(--pos-brass);
+  font-weight: 700;
+}
+
+.bhpos-alarm-pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pos-brass);
+  box-shadow: 0 0 0 0 rgba(224, 164, 67, 0.7);
+  animation: bhposPulseDot 1.3s ease-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes bhposPulseDot {
+  0% {
+    box-shadow: 0 0 0 0 rgba(224, 164, 67, 0.75);
+  }
+  70% {
+    box-shadow: 0 0 0 9px rgba(224, 164, 67, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(224, 164, 67, 0);
+  }
+}
+
+.bhpos-alarm-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bhpos-alarm-cta {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pos-espresso);
+  background: var(--pos-brass);
+  color: var(--pos-on-brass);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bhpos-alarm-cta:hover {
+  filter: brightness(1.06);
+}
+
+.bhpos-alarm-silence {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 253, 249, 0.35);
+  background: transparent;
+  color: var(--pos-ivory);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bhpos-alarm-silence:hover {
+  background: rgba(255, 253, 249, 0.12);
+}
