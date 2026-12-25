@@ -1,24 +1,25 @@
 import { Readable } from 'node:stream';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
-import { escapeXmlForSsml, refineUrduForTts } from '../lib/urduPhonetics.js';
+import { escapeXmlForSsml, refineUrduForFishAudio, refineUrduForTts } from '../lib/urduPhonetics.js';
 
 /**
  * Unified Bilingual Male Voice Endpoint for Hasan (Brew House AI Barista)
  *
- * Uses ONE identical Pakistani male neural voice & tone (`ur-PK-AsadNeural`, rate `-4%`)
- * across BOTH Urdu AND English (and the pre-generated opening greeting) so Hasan never
- * changes voice, pitch, or character when switching between English and Urdu:
- *  - Primary (BOTH Urdu & English): `ur-PK-AsadNeural` (`{ rate: '-4%', pitch: 'default' }`)
- *    with Urdu number-to-words & aerab refinement for Urdu, and authentic Pakistani Salam in English.
- *    (Optional override: if `FISH_URDU_VOICE_ID` is explicitly set in env, Fish Audio uses that
- *    single bilingual voice for both languages.)
- *  - Secondary failover:
- *    - Urdu: `ur-IN-SalmanNeural` -> `en-US-BrianMultilingualNeural` -> Google `tl=ur`
+ * Uses ONE identical Fish Audio voice & tone (`DEFAULT_FISH_VOICE_ID` / `FISH_AUDIO_VOICE_ID`)
+ * across BOTH English AND Urdu (matching the pre-generated Fish Audio opening greeting) so Hasan
+ * keeps his smooth, warm signature tone across languages:
+ *  - Primary (BOTH English & Urdu when `FISH_AUDIO_API_KEY` is configured):
+ *    Fish Audio (`s3-pro` / `s2.1-pro-free` / `s2-pro`) using the single Hasan voice ID, with
+ *    `refineUrduForFishAudio()` + stability-tuned Urdu params (`chunk_length: 200`, `normalize: false`,
+ *    `temperature: 0.45`, `top_p: 0.75`) for smooth, un-tweaked Urdu pronunciation.
+ *  - Reliable failover when Fish Audio is unavailable:
+ *    - Urdu: `ur-PK-AsadNeural` (`refineUrduForTts` with aerab) -> `ur-IN-SalmanNeural` -> `en-US-BrianMultilingualNeural` -> Google `tl=ur`
  *    - English: `en-US-BrianMultilingualNeural` -> `en-US-GuyNeural` -> Google `tl=en`
  */
 
-const UNIFIED_VOICE = 'ur-PK-AsadNeural';
-const UNIFIED_PROSODY = { rate: '-4%', pitch: 'default' };
+const EDGE_URDU_VOICE = 'ur-PK-AsadNeural';
+const EDGE_EN_PRIMARY = 'en-US-BrianMultilingualNeural';
+const EDGE_PROSODY = { rate: '-4%', pitch: 'default' };
 const DEFAULT_FISH_VOICE_ID = '802e3bc2b27e49c2995d23ef70e6ac89';
 let cachedWorkingFishModel = null;
 
@@ -55,30 +56,55 @@ export function sanitizeForTts(raw, isUrdu = false) {
     .replace(/&/g, ' and ')
     .replace(/[—–·•]/g, ', ')
     .replace(/\s+-\s+/g, ', ')
-    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعلیکمُ السلام')
-    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعلیکمُ السلام')
-    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'السلامُ علیکم')
-    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'السلامُ علیکم')
-    .replace(/\balhamdulillah\b/gi, 'الحمدُ للہ')
+    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
+    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
+    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'السلام عليكم')
+    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'السلام عليكم')
+    .replace(/\balhamdulillah\b/gi, 'الحمد لله')
     .replace(/,\s*,+/g, ', ')
     .replace(/\s+,/g, ',')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-export function sanitizeForFishAudio(raw) {
+export function sanitizeForFishAudio(raw, isUrdu = false) {
+  if (isUrdu) {
+    return refineUrduForFishAudio(raw);
+  }
   return sanitizeForTts(raw, false);
 }
 
-async function openFishAudioStream(text, apiKey, voiceId) {
+async function openFishAudioStream(text, apiKey, voiceId, isUrdu = false) {
   const modelsToTry = Array.from(
-    new Set([cachedWorkingFishModel, process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL, 's2.1-pro-free', 's3-pro', 's3-pro-free'].filter(Boolean))
+    new Set([cachedWorkingFishModel, process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL, 's3-pro', 's2.1-pro-free', 's2-pro', 's3-pro-free'].filter(Boolean))
   );
 
   for (const model of modelsToTry) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9000);
     try {
+      const body = isUrdu
+        ? {
+            text,
+            reference_id: voiceId,
+            format: 'mp3',
+            mp3_bitrate: 64,
+            chunk_length: 200,
+            normalize: false,
+            temperature: 0.45,
+            top_p: 0.75,
+            latency: 'balanced',
+          }
+        : {
+            text,
+            reference_id: voiceId,
+            format: 'mp3',
+            mp3_bitrate: 64,
+            chunk_length: 120,
+            normalize: true,
+            latency: 'balanced',
+          };
+
       const resp = await fetch('https://api.fish.audio/v1/tts', {
         method: 'POST',
         headers: {
@@ -86,21 +112,14 @@ async function openFishAudioStream(text, apiKey, voiceId) {
           'Content-Type': 'application/json',
           model,
         },
-        body: JSON.stringify({
-          text,
-          reference_id: voiceId,
-          format: 'mp3',
-          latency: 'balanced',
-          chunk_length: 120,
-          normalize: true,
-        }),
+        body: JSON.stringify(body),
         signal: controller.signal,
       });
       clearTimeout(timer);
 
       if (resp.ok && resp.body) {
         cachedWorkingFishModel = model;
-        return { body: resp.body, engine: `fish-audio-${model}` };
+        return { body: resp.body, engine: `fish-audio-${model}${isUrdu ? '-ur' : ''}` };
       }
     } catch {
       clearTimeout(timer);
@@ -109,7 +128,7 @@ async function openFishAudioStream(text, apiKey, voiceId) {
   return null;
 }
 
-async function runEdgeOnce(voiceName, text, prosody = UNIFIED_PROSODY, timeoutMs = 8500) {
+async function runEdgeOnce(voiceName, text, prosody = EDGE_PROSODY, timeoutMs = 8500) {
   const tts = new MsEdgeTTS();
   let timerId = null;
 
@@ -141,7 +160,7 @@ async function runEdgeOnce(voiceName, text, prosody = UNIFIED_PROSODY, timeoutMs
   }
 }
 
-async function synthesizeEdgeReliable(voiceName, text, prosody = UNIFIED_PROSODY) {
+async function synthesizeEdgeReliable(voiceName, text, prosody = EDGE_PROSODY) {
   let buf = await runEdgeOnce(voiceName, text, prosody, 8500);
   if (buf) return buf;
   buf = await runEdgeOnce(voiceName, text, prosody, 8500);
@@ -213,7 +232,7 @@ export default async function handler(req, res) {
   const fishKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY;
   const fishEnVoiceId = process.env.FISH_AUDIO_VOICE_ID || process.env.FISH_VOICE_ID || DEFAULT_FISH_VOICE_ID;
   const fishUrduVoiceId = process.env.FISH_URDU_VOICE_ID || process.env.FISH_AUDIO_URDU_VOICE_ID || '';
-  const preferredModel = process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro';
+  const preferredModel = cachedWorkingFishModel || process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro';
   const warm = req.method === 'GET' ? req.query?.warm : parsedBody?.warm;
 
   if (warm === '1' || warm === 'true') {
@@ -221,17 +240,17 @@ export default async function handler(req, res) {
       ok: true,
       warm: true,
       unifiedVoice: true,
-      useUnifiedNodeTts: !(fishKey && fishUrduVoiceId),
-      primaryVoice: (fishKey && fishUrduVoiceId) ? `fish-audio-${preferredModel}-bilingual` : UNIFIED_VOICE,
+      useUnifiedNodeTts: !fishKey,
+      primaryVoice: fishKey ? `fish-audio-${preferredModel}` : EDGE_EN_PRIMARY,
       hasFishKey: Boolean(fishKey),
-      hasUrduFishVoice: Boolean(fishKey && fishUrduVoiceId),
-      urduEngine: (fishKey && fishUrduVoiceId) ? `fish-audio-${preferredModel}-ur` : `ms-${UNIFIED_VOICE}`,
+      hasUrduFishVoice: Boolean(fishKey),
+      urduEngine: fishKey ? `fish-audio-${preferredModel}-ur` : `ms-${EDGE_URDU_VOICE}`,
       voiceId: fishEnVoiceId,
       edgeVoices: {
-        ur: UNIFIED_VOICE,
-        en: UNIFIED_VOICE,
+        ur: EDGE_URDU_VOICE,
+        en: EDGE_EN_PRIMARY,
       },
-      engine: (fishKey && fishUrduVoiceId) ? `fish-audio-${preferredModel}` : `ms-${UNIFIED_VOICE}`,
+      engine: fishKey ? `fish-audio-${preferredModel}` : `ms-${EDGE_EN_PRIMARY}`,
     });
   }
 
@@ -244,22 +263,24 @@ export default async function handler(req, res) {
   }
 
   const isUrdu = isUrduSpeech(text, rawLang);
-  const prepared = sanitizeForTts(text, isUrdu);
-  if (!prepared) {
+  const fishPrepared = sanitizeForFishAudio(text, isUrdu);
+  const edgePrepared = sanitizeForTts(text, isUrdu);
+  if (!fishPrepared && !edgePrepared) {
     return res.status(400).json({ error: 'Text contains no speakable content' });
   }
 
   const voiceLangHeader = isUrdu ? 'ur-PK' : 'en-US';
 
-  // Optional bilingual Fish Audio override ONLY when an explicit Urdu-capable voice ID is configured
-  if (fishKey && fishUrduVoiceId) {
-    const fishStream = await openFishAudioStream(prepared, fishKey, fishUrduVoiceId);
+  // Primary for BOTH English & Urdu: ONE identical Fish Audio voice & tone!
+  if (fishKey) {
+    const activeFishVoiceId = (isUrdu && fishUrduVoiceId) ? fishUrduVoiceId : fishEnVoiceId;
+    const fishStream = await openFishAudioStream(fishPrepared, fishKey, activeFishVoiceId, isUrdu);
     if (fishStream) {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'audio/mpeg');
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Accel-Buffering', 'no');
-      res.setHeader('X-Voice-Engine', `${fishStream.engine}-bilingual`);
+      res.setHeader('X-Voice-Engine', fishStream.engine);
       res.setHeader('X-Voice-Lang', voiceLangHeader);
       res.flushHeaders?.();
       try {
@@ -280,37 +301,37 @@ export default async function handler(req, res) {
     }
   }
 
-  // Primary for BOTH English & Urdu: ONE identical Hasan voice (`ur-PK-AsadNeural`, rate `-4%`)
-  let audioBuf = await synthesizeEdgeReliable(UNIFIED_VOICE, prepared, UNIFIED_PROSODY);
-  let engineUsed = `ms-${UNIFIED_VOICE}`;
+  // Reliable Edge Neural failover if Fish Audio is unavailable
+  let audioBuf = null;
+  let engineUsed = '';
 
-  // Failover chain if primary Edge voice is temporarily unreachable
-  if (!audioBuf) {
-    if (isUrdu) {
-      audioBuf = await synthesizeEdgeReliable('ur-IN-SalmanNeural', prepared, UNIFIED_PROSODY);
+  if (isUrdu) {
+    audioBuf = await synthesizeEdgeReliable(EDGE_URDU_VOICE, edgePrepared, EDGE_PROSODY);
+    engineUsed = `ms-${EDGE_URDU_VOICE}`;
+    if (!audioBuf) {
+      audioBuf = await synthesizeEdgeReliable('ur-IN-SalmanNeural', edgePrepared, EDGE_PROSODY);
       engineUsed = 'ms-ur-IN-SalmanNeural';
-    } else {
-      const enClean = prepared
-        .replace(/وعلیکمُ?\s*السلام|وعليكم السلام/g, 'Wa Alaikum Assalam')
-        .replace(/السلامُ?\s*علیکم|السلام عليكم/g, 'Assalamu Alaikum')
-        .replace(/الحمدُ?\s*للہ|الحمد لله|الحمدللہ/g, 'Alhamdulillah');
-      audioBuf = await synthesizeEdgeReliable('en-US-BrianMultilingualNeural', enClean, UNIFIED_PROSODY);
-      engineUsed = 'ms-en-US-BrianMultilingualNeural';
-      if (!audioBuf) {
-        audioBuf = await synthesizeEdgeReliable('en-US-GuyNeural', enClean, UNIFIED_PROSODY);
-        engineUsed = 'ms-en-US-GuyNeural';
-      }
     }
-  }
-
-  if (!audioBuf && isUrdu) {
-    audioBuf = await synthesizeEdgeReliable('en-US-BrianMultilingualNeural', prepared, UNIFIED_PROSODY);
-    engineUsed = 'ms-en-US-BrianMultilingualNeural';
+    if (!audioBuf) {
+      audioBuf = await synthesizeEdgeReliable(EDGE_EN_PRIMARY, edgePrepared, EDGE_PROSODY);
+      engineUsed = `ms-${EDGE_EN_PRIMARY}`;
+    }
+  } else {
+    const enClean = edgePrepared
+      .replace(/وعلیکمُ?\s*السلام|وعليكم السلام/g, 'Wa Alaikum Assalam')
+      .replace(/السلامُ?\s*علیکم|السلام عليكم/g, 'Assalamu Alaikum')
+      .replace(/الحمدُ?\s*للہ|الحمد لله|الحمدللہ/g, 'Alhamdulillah');
+    audioBuf = await synthesizeEdgeReliable(EDGE_EN_PRIMARY, enClean, EDGE_PROSODY);
+    engineUsed = `ms-${EDGE_EN_PRIMARY}`;
+    if (!audioBuf) {
+      audioBuf = await synthesizeEdgeReliable('en-US-GuyNeural', enClean, EDGE_PROSODY);
+      engineUsed = 'ms-en-US-GuyNeural';
+    }
   }
 
   if (!audioBuf) {
     try {
-      audioBuf = await synthesizeGoogleTts(prepared, isUrdu ? 'ur' : 'en');
+      audioBuf = await synthesizeGoogleTts(edgePrepared, isUrdu ? 'ur' : 'en');
       engineUsed = isUrdu ? 'fallback-ur-tts' : 'fallback-en-tts';
     } catch {
       audioBuf = null;

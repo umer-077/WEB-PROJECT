@@ -199,6 +199,19 @@ export function refineUrduForTts(raw) {
   return out;
 }
 
+/**
+ * Refines Pakistani Urdu text specifically for Fish Audio neural TTS (`s3-pro` / `s2.1-pro-free` / `s2-pro`).
+ * Applies full Urdu number-to-words, café loanword transliteration, Arabic->Urdu codepoint normalization,
+ * compound splitting, and native Urdu punctuation, then removes heavy Arabic combining aerab marks
+ * (`\u064B-\u0652`, `\u0670`) that can fragment multilingual neural BPE tokenizers and cause tweaked syllables.
+ */
+export function refineUrduForFishAudio(raw) {
+  return refineUrduForTts(raw)
+    .replace(/[\u064B-\u0652\u0670]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function escapeXmlForSsml(text) {
   return String(text || '')
     .replace(/&/g, '&amp;')
