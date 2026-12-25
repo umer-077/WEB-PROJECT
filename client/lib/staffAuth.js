@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 
 const COOKIE_NAME = 'bh_staff_session';
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const ALLOWED_STAFF_ROLES = new Set(['owner', 'manager', 'cashier']);
 
 let ephemeralDevSecret = null;
 
@@ -64,6 +65,11 @@ function safeEqualText(a, b) {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
+export function hasConfiguredStaffPasswords() {
+  const dir = getStaffDirectory();
+  return Object.values(dir).some((acc) => Boolean(acc.password));
+}
+
 export function authenticateStaffCredentials(rawEmail, rawPassword) {
   const email = String(rawEmail || '').trim().toLowerCase();
   const password = String(rawPassword || '').trim();
@@ -124,7 +130,14 @@ export function verifyStaffToken(token) {
 
   try {
     const payload = JSON.parse(base64UrlDecode(encoded));
-    if (!payload?.email || !payload?.role || Number(payload.exp || 0) < Date.now()) {
+    const exp = Number(payload?.exp);
+    if (
+      !payload?.email
+      || !payload?.role
+      || !ALLOWED_STAFF_ROLES.has(payload.role)
+      || !Number.isFinite(exp)
+      || exp <= Date.now()
+    ) {
       return null;
     }
     return {

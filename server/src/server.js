@@ -7,6 +7,7 @@ import { connectMysql, closeMysql, query } from './config/mysql.js';
 import { createSessionMiddleware } from './config/session.js';
 import { createApp, getAllowedOrigins, isLocalLanOrigin } from './app.js';
 import { hashAccessToken } from './utils/order.js';
+import { verifyTableAndKey } from './utils/tableSession.js';
 
 const port = Number(process.env.PORT || 4000);
 
@@ -35,14 +36,30 @@ try {
       socket.join(`role:${user.role}`);
     }
 
-    socket.on('join_table', (payload, ack) => {
-      const tableNum = Number(payload?.tableNumber || payload);
-      if (Number.isSafeInteger(tableNum) && tableNum >= 1 && tableNum <= 50) {
-        socket.join(`table:${tableNum}`);
-        if (typeof ack === 'function') ack({ ok: true, room: `table:${tableNum}` });
-      } else if (typeof ack === 'function') {
-        ack({ ok: false, error: 'Invalid table number' });
+    socket.on('join_table', async (payload, ack) => {
+      const respond = typeof ack === 'function' ? ack : () => {};
+      const tableNum = Number(payload?.tableNumber ?? payload);
+      if (!Number.isSafeInteger(tableNum) || tableNum < 1 || tableNum > 50) {
+        respond({ ok: false, error: 'Invalid table number' });
+        return;
       }
+      const sessionUser = socket.request.session?.user;
+      const verifiedTable = socket.request.session?.verifiedTable;
+      let authorized = Boolean(sessionUser) || (verifiedTable && Number(verifiedTable.tableNumber) === tableNum);
+      if (!authorized && typeof payload === 'object' && payload?.nfcKey) {
+        try {
+          const check = await verifyTableAndKey(tableNum, String(payload.nfcKey));
+          authorized = Boolean(check.valid);
+        } catch {
+          authorized = false;
+        }
+      }
+      if (!authorized) {
+        respond({ ok: false, error: 'Table verification required' });
+        return;
+      }
+      await socket.join(`table:${tableNum}`);
+      respond({ ok: true, room: `table:${tableNum}` });
     });
 
     const authorizeOrderRoom = async (payload, ack) => {

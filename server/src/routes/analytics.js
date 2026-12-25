@@ -177,9 +177,10 @@ router.get('/top-items', analyticsAccess, asyncHandler(async (req, res) => {
 
 // End-of-day Shift Closeout Z-Report (Cash vs Card/Digital reconciliation)
 router.get('/z-report', analyticsAccess, asyncHandler(async (req, res) => {
-  const targetDate = req.query.date && validDate(req.query.date)
-    ? req.query.date
-    : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+  if (req.query.date !== undefined && (typeof req.query.date !== 'string' || !validDate(req.query.date))) {
+    throw new HttpError(400, 'Invalid date');
+  }
+  const targetDate = req.query.date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
 
   const [totalsRows, cancelledRows, topRows] = await Promise.all([
     query(`

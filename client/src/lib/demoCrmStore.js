@@ -1,6 +1,16 @@
 import { DEFAULT_TIME_SLOTS, FALLBACK_TABLES, buildFallbackMenu } from './defaultMenu.js';
 import { computeAuthoritativeLine } from '../../lib/menuCatalog.js';
-import { getPosState } from './posStore.js';
+import { getPosState, stageToCustomerStatus } from './posStore.js';
+
+function canonicalPhoneDigits(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0092') && digits.length >= 13) return `92${digits.slice(4)}`;
+  if (digits.startsWith('92') && digits.length === 12) return digits;
+  if (digits.startsWith('03') && digits.length === 11) return `92${digits.slice(1)}`;
+  if (digits.startsWith('0') && digits.length >= 10 && digits.length <= 11) return `92${digits.slice(1)}`;
+  return digits;
+}
 
 const STORAGE_KEY = 'brew-house-live-crm-v2';
 const SESSION_USER_KEY = 'brew-house-demo-staff-user';
@@ -472,7 +482,7 @@ export async function handleDemoCrmApi(rawPath, options = {}) {
   if (pathname === '/api/menu' && method === 'GET') {
     const tableNum = url.searchParams.get('table');
     const key = url.searchParams.get('k') || '';
-    const allowUnified = url.searchParams.get('unified') === '1' || !key;
+    const allowUnified = url.searchParams.get('unified') === '1';
     if (tableNum) {
       const fallback = buildFallbackMenu(tableNum, key, { allowUnified });
       if (fallback.tableValid) {
@@ -667,10 +677,47 @@ export async function handleDemoCrmApi(rawPath, options = {}) {
     saveState(state);
     return { ...order, order };
   }
-  if (pathname.startsWith('/api/orders/') && pathname.endsWith('/status')) {
+  if (pathname.startsWith('/api/orders/') && pathname.endsWith('/status') && method === 'GET') {
     const id = decodeURIComponent(pathname.split('/')[3]);
+    const pos = getPosState();
+    const posOrder = (pos.orders || []).find((o) => String(o.id) === id);
+    if (posOrder) {
+      const receiptInfo = pos.receipts?.[posOrder.tableNumber] || null;
+      const receiptSentAt =
+        posOrder.receiptSentAt
+        || (receiptInfo?.sentAt && (!receiptInfo.tableSessionId || !posOrder.tableSessionId || receiptInfo.tableSessionId === posOrder.tableSessionId)
+          ? receiptInfo.sentAt
+          : null);
+      return {
+        order: {
+          id: posOrder.id,
+          orderNumber: posOrder.orderNumber,
+          tableNumber: posOrder.tableNumber,
+          stage: posOrder.stage,
+          orderStatus: posOrder.orderStatus || posOrder.status,
+          status: posOrder.stage === 'confirmed' ? 'Received' : stageToCustomerStatus(posOrder.orderStatus || posOrder.status || posOrder.stage),
+          paid: Boolean(posOrder.paid),
+          paymentStatus: posOrder.paid ? 'paid' : 'unpaid',
+          paymentMethod: posOrder.paymentMethod,
+          checkNumber: posOrder.checkNumber || null,
+          subtotal: Number(posOrder.subtotal || 0),
+          discountPct: Number(posOrder.discountPct || 0),
+          discountAmount: Number(posOrder.discountAmount || 0),
+          tax: Number(posOrder.tax ?? posOrder.gstAmount ?? 0),
+          grandTotal: Number(posOrder.grandTotal ?? posOrder.total ?? posOrder.subtotal ?? 0),
+          total: Number(posOrder.grandTotal ?? posOrder.total ?? posOrder.subtotal ?? 0),
+          items: Array.isArray(posOrder.items) ? posOrder.items : [],
+          receiptSentAt,
+          createdAt: posOrder.createdAt,
+          updatedAt: posOrder.updatedAt,
+        },
+      };
+    }
     const found = state.orders.find((o) => String(o.id) === id);
     if (found) return { order: found };
+    const err = new Error('Order not found');
+    err.status = 404;
+    throw err;
   }
   if (pathname.startsWith('/api/orders/') && method === 'PATCH') {
     const id = decodeURIComponent(pathname.split('/')[3]);
@@ -688,8 +735,9 @@ export async function handleDemoCrmApi(rawPath, options = {}) {
     const found = state.orders.find((o) => String(o.id) === id);
     if (found) {
       const pm = String(body.method || found.paymentMethod || 'cash').toLowerCase();
-      const rate = pm === 'cash' ? Number(state.settings.cashTaxPercentage ?? 16) : Number(state.settings.taxPercentage ?? 5);
-      found.paymentMethod = pm;
+      const isCashPay = pm === 'cash' || pm === 'counter' || pm === 'pay_at_counter';
+      const rate = isCashPay ? Number(state.settings.cashTaxPercentage ?? 16) : Number(state.settings.taxPercentage ?? 5);
+      found.paymentMethod = isCashPay ? 'cash' : pm;
       found.tax = Math.round((Number(found.subtotal || 0) * rate) / 100);
       found.total = Number(found.subtotal || 0) + found.tax;
       found.paymentStatus = 'paid';
@@ -748,14 +796,14 @@ export async function handleDemoCrmApi(rawPath, options = {}) {
   // CUSTOMERS
   if (pathname === '/api/customers/loyalty' && method === 'GET') {
     const rawPhone = String(url.searchParams.get('phone') || '').trim();
-    const digits = rawPhone.replace(/\D/g, '');
+    const digits = canonicalPhoneDigits(rawPhone);
     const target = 6;
     if (digits.length < 7) {
       return { found: false, stamps: 0, target, freeRewardReady: false };
     }
     const pos = getPosState();
-    const posGuest = (pos.guests || []).find((g) => String(g.phone || '').replace(/\D/g, '') === digits);
-    const crmGuest = state.customers.find((c) => String(c.phone || '').replace(/\D/g, '') === digits);
+    const posGuest = (pos.guests || []).find((g) => canonicalPhoneDigits(g.phone) === digits);
+    const crmGuest = state.customers.find((c) => canonicalPhoneDigits(c.phone) === digits);
     const visits = posGuest ? Number(posGuest.visits || 0) : (crmGuest ? Number(crmGuest.visitCount || 0) : 0);
     const found = Boolean(posGuest || crmGuest) && visits > 0;
     const stamps = found ? (visits % target === 0 ? target : visits % target) : 0;

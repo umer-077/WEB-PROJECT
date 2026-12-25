@@ -126,8 +126,38 @@ export function gstRateForPayment(method) {
   return normalizePaymentLabel(method) === 'Cash' ? 16 : 5;
 }
 
+function getKarachiHour(dateInput = new Date()) {
+  try {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (Number.isNaN(d.getTime())) return new Date().getHours();
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Karachi',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(d);
+    const h = Number(parts.find((p) => p.type === 'hour')?.value);
+    return Number.isFinite(h) ? h % 24 : d.getHours();
+  } catch {
+    return new Date().getHours();
+  }
+}
+
+function canonicalPhoneDigits(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0092') && digits.length >= 13) return `92${digits.slice(4)}`;
+  if (digits.startsWith('92') && digits.length === 12) return digits;
+  if (digits.startsWith('03') && digits.length === 11) return `92${digits.slice(1)}`;
+  if (digits.startsWith('0') && digits.length >= 10 && digits.length <= 11) return `92${digits.slice(1)}`;
+  return digits;
+}
+
+function isPlaceholderGuestName(name) {
+  return /^(?:table\s+t-\d+\s+guest|walk-in\s+guest|nfc\s+guest|guest)$/i.test(String(name || '').trim());
+}
+
 function buildHourlyBuckets() {
-  const nowHour = new Date().getHours();
+  const nowHour = getKarachiHour();
   const startHour = Math.max(8, Math.min(18, nowHour - 5));
   const buckets = [];
   for (let i = 0; i < 6; i += 1) {
@@ -358,9 +388,14 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
   const createdAt = order.createdAt || new Date().toISOString();
 
   // 4. Auto-register / update Guest in CRM
+  const cleanGuestPhone = canonicalPhoneDigits(guestPhone);
+  const genericGuest = isPlaceholderGuestName(guestName);
   const existingGuestIndex = state.guests.findIndex((g) => {
-    if (guestPhone && g.phone && g.phone.replace(/\D/g, '') === guestPhone.replace(/\D/g, '')) return true;
-    return g.name.toLowerCase() === guestName.toLowerCase();
+    const existingPhone = canonicalPhoneDigits(g.phone);
+    if (cleanGuestPhone && existingPhone && existingPhone === cleanGuestPhone) return true;
+    if (!genericGuest && g.name && g.name.toLowerCase() === guestName.toLowerCase()) return true;
+    if (genericGuest && tableNumber > 0 && g.seatedTable === tableNumber && g.name?.toLowerCase() === guestName.toLowerCase()) return true;
+    return false;
   });
 
   const topItemsSummary = normalizedItems.slice(0, 2).map((i) => i.name).join(', ') || 'House Coffee';
@@ -405,7 +440,7 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
   }
 
   // Compute hourly sales bucket index before constructing posOrder so cancel_order can revert accurately
-  const currentHour = new Date().getHours();
+  const currentHour = getKarachiHour(createdAt);
   let matchedBucketHour = null;
   const nextHourly = state.hourlySales.map((slot) => {
     if (slot.hour === currentHour) {
@@ -559,6 +594,14 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
     ].slice(0, 80);
   }
 
+  // Clear any stale previous-party receipt for this table when a brand-new table session begins
+  const isNewTableSession = tableNumber > 0 && !existingTable?.tableSessionId && !paidNow;
+  let nextReceipts = state.receipts || {};
+  if (isNewTableSession && nextReceipts[tableNumber]) {
+    nextReceipts = { ...nextReceipts };
+    delete nextReceipts[tableNumber];
+  }
+
   return stamp(state, {
     nextOrderSeq: seq + 1,
     nextCheckSeq: nextCheckSeqOut,
@@ -571,6 +614,7 @@ function addOrderToState(state, order, { source = 'NFC', actorName = '' } = {}) 
     ledger: nextLedger,
     cashflowLog: nextCashflow,
     settledChecks: nextChecks,
+    receipts: nextReceipts,
     lastEvent: {
       type: normSource === 'NFC' ? 'new_order' : 'cashier_punched_order',
       orderId,
@@ -693,6 +737,8 @@ export function applyPosAction(prevState, action, payload = {}) {
       const num = Math.max(1, Math.min(12, Number(payload.tableNumber) || 5));
       const cleanType = payload.requestType === 'bill' ? 'bill' : 'waiter';
       const nowIso = new Date().toISOString();
+      const targetTable = state.tables.find((t) => t.tableNumber === num);
+      const isNewSession = Boolean(targetTable && !targetTable.tableSessionId);
       const nextTables = state.tables.map((t) => {
         if (t.tableNumber !== num) return t;
         return {
@@ -706,8 +752,14 @@ export function applyPosAction(prevState, action, payload = {}) {
           alertAt: nowIso,
         };
       });
+      let nextReceipts = state.receipts || {};
+      if (isNewSession && nextReceipts[num]) {
+        nextReceipts = { ...nextReceipts };
+        delete nextReceipts[num];
+      }
       return stamp(state, {
         tables: nextTables,
+        receipts: nextReceipts,
         lastEvent: {
           type: cleanType === 'bill' ? 'bill_request' : 'waiter_call',
           tableNumber: num,
@@ -717,9 +769,13 @@ export function applyPosAction(prevState, action, payload = {}) {
     }
 
     case 'toggle_pin': {
-      const nextOrders = state.orders.map((o) =>
-        String(o.id) === String(payload.orderId) ? { ...o, pinned: !o.pinned } : o
-      );
+      let matched = false;
+      const nextOrders = state.orders.map((o) => {
+        if (String(o.id) !== String(payload.orderId)) return o;
+        matched = true;
+        return { ...o, pinned: !o.pinned };
+      });
+      if (!matched) return state;
       return stamp(state, {
         orders: nextOrders,
         lastEvent: { type: 'order_pinned', orderId: payload.orderId, at: Date.now() },
@@ -729,11 +785,14 @@ export function applyPosAction(prevState, action, payload = {}) {
     case 'assign_waiter': {
       const waiterName = String(payload.waiterName || '');
       let targetTable = 0;
+      let matched = false;
       const nextOrders = state.orders.map((o) => {
         if (String(o.id) !== String(payload.orderId)) return o;
+        matched = true;
         targetTable = o.tableNumber;
         return { ...o, assignedWaiter: waiterName };
       });
+      if (!matched) return state;
       const nextTables = targetTable > 0
         ? state.tables.map((t) => (t.tableNumber === targetTable ? { ...t, assignedWaiter: waiterName } : t))
         : state.tables;
@@ -948,7 +1007,7 @@ export function applyPosAction(prevState, action, payload = {}) {
 
       // Revert hourly sales bucket for the cancelled order
       const cancelledAmount = Number(updatedOrder.grandTotal || updatedOrder.subtotal || 0);
-      const targetHour = updatedOrder.salesBucketHour ?? new Date(updatedOrder.createdAt || Date.now()).getHours();
+      const targetHour = updatedOrder.salesBucketHour ?? getKarachiHour(updatedOrder.createdAt || Date.now());
       let revertedHourly = false;
       const nextHourly = (state.hourlySales || []).map((slot) => {
         if (!revertedHourly && slot.hour === targetHour) {
@@ -998,20 +1057,27 @@ export function applyPosAction(prevState, action, payload = {}) {
       });
 
       // Revert CRM guest visits & lifetimeSpend for the cancelled order
-      const cleanCancelledPhone = String(updatedOrder.guestPhone || '').replace(/\D/g, '');
+      const cleanCancelledPhone = canonicalPhoneDigits(updatedOrder.guestPhone);
       let guestReverted = false;
+      const tableFreed = tblNum > 0 && !remainingOnTable;
       const nextGuests = (state.guests || []).map((g) => {
-        if (guestReverted) return g;
+        const clearSeatAndVip = tableFreed && g.seatedTable === tblNum;
+        if (guestReverted) {
+          return clearSeatAndVip ? { ...g, seatedTable: null, vipDiscountActive: false } : g;
+        }
         const matchesId = updatedOrder.crmGuestId && g.id === updatedOrder.crmGuestId;
-        const matchesPhone = cleanCancelledPhone && g.phone && g.phone.replace(/\D/g, '') === cleanCancelledPhone;
+        const matchesPhone = cleanCancelledPhone && canonicalPhoneDigits(g.phone) === cleanCancelledPhone;
         const matchesName = updatedOrder.guestName && g.name && g.name.toLowerCase() === updatedOrder.guestName.toLowerCase();
-        if (!matchesId && !matchesPhone && !matchesName) return g;
+        if (!matchesId && !matchesPhone && !matchesName) {
+          return clearSeatAndVip ? { ...g, seatedTable: null, vipDiscountActive: false } : g;
+        }
         guestReverted = true;
         return {
           ...g,
           visits: Math.max(0, Number(g.visits || 0) - 1),
           lifetimeSpend: Math.max(0, Number(g.lifetimeSpend || 0) - Number(updatedOrder.subtotal || 0)),
-          seatedTable: !remainingOnTable && g.seatedTable === tblNum ? null : g.seatedTable,
+          seatedTable: clearSeatAndVip ? null : g.seatedTable,
+          vipDiscountActive: clearSeatAndVip ? false : g.vipDiscountActive,
         };
       });
 
@@ -1057,6 +1123,8 @@ export function applyPosAction(prevState, action, payload = {}) {
 
     case 'dispatch_barista': {
       const num = Number(payload.tableNumber);
+      const targetTable = state.tables.find((t) => t.tableNumber === num);
+      if (!targetTable) return state;
       const hasUnpaidOrders = (state.orders || []).some((o) => {
         if (Number(o.tableNumber) !== num || o.paid) return false;
         return normalizeOrderStatus(o.orderStatus || o.status, o.stage) !== 'CANCELLED';
@@ -1081,8 +1149,14 @@ export function applyPosAction(prevState, action, payload = {}) {
         }
         return { ...t, alert: null, alertAt: null };
       });
+      const nextGuests = !hasUnpaidOrders
+        ? (state.guests || []).map((g) => (
+            g.seatedTable === num ? { ...g, seatedTable: null, vipDiscountActive: false } : g
+          ))
+        : state.guests;
       return stamp(state, {
         tables: nextTables,
+        guests: nextGuests,
         lastEvent: { type: 'barista_dispatched', tableNumber: num, at: Date.now() },
       });
     }
@@ -1131,7 +1205,7 @@ export function applyPosAction(prevState, action, payload = {}) {
         const prevRecorded = Number(order.grandTotal ?? order.subtotal ?? 0);
         const delta = orderGrand - prevRecorded;
         if (delta !== 0) {
-          const hr = order.salesBucketHour ?? new Date(order.createdAt || Date.now()).getHours();
+          const hr = order.salesBucketHour ?? getKarachiHour(order.createdAt || Date.now());
           hourlyDeltas.set(hr, (hourlyDeltas.get(hr) || 0) + delta);
         }
         return {
@@ -1278,6 +1352,7 @@ export function applyPosAction(prevState, action, payload = {}) {
               [num]: {
                 checkNumber,
                 tableNumber: num,
+                tableSessionId: sessionId,
                 total: grandTotal,
                 paymentMethod: cleanPay,
                 gstRate,
@@ -1316,7 +1391,13 @@ export function applyPosAction(prevState, action, payload = {}) {
         orders: nextOrders,
         receipts: {
           ...state.receipts,
-          [num]: { tableNumber: num, total: summary.total, guestName: summary.guestName, sentAt },
+          [num]: {
+            tableNumber: num,
+            tableSessionId: table.tableSessionId || summary.unpaidOrders[0]?.tableSessionId || null,
+            total: summary.total,
+            guestName: summary.guestName,
+            sentAt,
+          },
         },
         lastEvent: { type: 'receipt_sent', tableNumber: num, at: Date.now() },
       });
@@ -1333,7 +1414,7 @@ export function applyPosAction(prevState, action, payload = {}) {
       const nextStock = (state.stock || []).map((stk) => {
         if (stk.id !== payload.itemId) return stk;
         if (type === 'out' && stk.quantity <= 0) return stk;
-        const actualChange = type === 'out' ? Math.min(change, stk.quantity) : change;
+        const actualChange = Number((type === 'out' ? Math.min(change, stk.quantity) : change).toFixed(2));
         actualSignedDelta = type === 'out' ? -actualChange : actualChange;
         const nextQty = Math.max(0, Number((stk.quantity + actualSignedDelta).toFixed(2)));
         targetItem = { ...stk, quantity: nextQty, updatedAt: nowIso };
@@ -1664,6 +1745,6 @@ export function getComputedPosMetrics(rawState) {
     stockInToday,
     stockOutToday,
     totalInventoryValue,
-    settledChecksCount: (state.settledChecks || []).length,
+    settledChecksCount: (state.settledChecks || []).filter((c) => !c.voided).length,
   };
 }

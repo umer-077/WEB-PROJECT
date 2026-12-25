@@ -5,9 +5,17 @@ import Setting from '../models/Setting.js';
 import { requireRole } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { minutesFromTime } from '../utils/dates.js';
 import { HttpError } from '../utils/errors.js';
 
 const router = Router();
+const VALID_DAYS = new Set(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']);
+const hhmmSchema = z.string().regex(/^\d{2}:\d{2}$/).refine(val => Number.isFinite(minutesFromTime(val)), 'Expected valid 24-hour HH:MM time');
+const openingDaySchema = z.object({
+  open: hhmmSchema,
+  close: hhmmSchema,
+  closed: z.boolean(),
+}).strict().refine(day => day.closed || minutesFromTime(day.open) < minutesFromTime(day.close), 'Opening time must be before closing time');
 const logoUrlSchema = z.string().max(2048).refine(value => value === '' || /^https?:\/\//i.test(value), 'Logo URL must use http or https');
 const settingsSchema = z.object({
   cafeName: z.string().min(1).max(120).optional(),
@@ -27,7 +35,9 @@ const settingsSchema = z.object({
   reservationRules: z.union([z.string().max(2000), z.array(z.string().max(300)).max(30)]).optional(),
   reservationIntervalMinutes: z.number().int().min(15).max(120).optional(),
   reservationDurationMinutes: z.number().int().min(30).max(360).optional(),
-  openingHours: z.record(z.string(), z.object({ open: z.string().regex(/^\d{2}:\d{2}$/), close: z.string().regex(/^\d{2}:\d{2}$/), closed: z.boolean() }).strict()).optional(),
+  openingHours: z.record(z.string(), openingDaySchema)
+    .refine(hours => Object.keys(hours).every(day => VALID_DAYS.has(day)), 'openingHours keys must be sun..sat')
+    .optional(),
 }).strict()
   .refine(data => !(data.taxRate !== undefined && data.taxPercentage !== undefined), 'Use either taxRate or taxPercentage, not both')
   .refine(data => !(data.cashTaxRate !== undefined && data.cashTaxPercentage !== undefined), 'Use either cashTaxRate or cashTaxPercentage, not both');
@@ -49,8 +59,8 @@ function detectLanIp() {
   return fallback;
 }
 
-function publicSettings(settings) {
-  const lanIp = detectLanIp();
+function publicSettings(settings, includeLan = false) {
+  const lanIp = includeLan ? detectLanIp() : '';
   const safe = {
     cafeName: settings?.cafeName || 'Brew House',
     currency: settings?.currency || 'Rs',
@@ -90,16 +100,17 @@ async function updateSettings(req, res) {
   update.updatedBy = req.session?.user?.id != null ? String(req.session.user.id) : null;
   const settings = await Setting.findOneAndUpdate({ key: 'main' }, { $set: update, $setOnInsert: { key: 'main' } }, { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true });
   if (!settings) throw new HttpError(500, 'Unable to save settings');
-  res.json(publicSettings(settings.toObject()));
+  res.json(publicSettings(settings.toObject(), process.env.NODE_ENV !== 'production'));
 }
 
 router.get('/', asyncHandler(async (req, res) => {
   const settings = await Setting.findOne({ key: 'main' }).lean();
-  res.json(publicSettings(settings));
+  const includeLan = process.env.NODE_ENV !== 'production' || Boolean(req.session?.user);
+  res.json(publicSettings(settings, includeLan));
 }));
 router.get('/public', asyncHandler(async (req, res) => {
   const settings = await Setting.findOne({ key: 'main' }).lean();
-  res.json(publicSettings(settings));
+  res.json(publicSettings(settings, process.env.NODE_ENV !== 'production'));
 }));
 router.patch('/', requireRole('owner', 'manager'), validateBody(settingsSchema), asyncHandler(updateSettings));
 router.put('/', requireRole('owner', 'manager'), validateBody(settingsSchema), asyncHandler(updateSettings));

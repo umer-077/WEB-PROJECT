@@ -770,6 +770,20 @@ export default async function handler(req, res) {
 
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
+  let parsedBody = {};
+  if (typeof req.body === 'string') {
+    try {
+      parsedBody = JSON.parse(req.body || '{}');
+    } catch {
+      return res.status(400).json({ error: 'Invalid JSON request body.' });
+    }
+  } else if (req.body && typeof req.body === 'object') {
+    parsedBody = req.body;
+  }
+  if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+    return res.status(400).json({ error: 'Invalid JSON request body.' });
+  }
+
   const {
     message = '',
     menuSummary = [],
@@ -778,7 +792,7 @@ export default async function handler(req, res) {
     profanityCount = 0,
     voiceLang = 'en-US',
     stream = false,
-  } = req.body || {};
+  } = parsedBody;
 
   const wantsSse = Boolean(stream) || String(req.headers?.accept || '').includes('text/event-stream');
   const safeMenu = Array.isArray(menuSummary) ? menuSummary : [];
@@ -857,9 +871,11 @@ export default async function handler(req, res) {
     res.flushHeaders?.();
   }
 
+  let emittedAnyChunk = false;
   const onSentence = wantsSse && canEarlyEmitSpeech
     ? (sentence, index, done) => {
         if (!isStiffSafetyRefusal(sentence) && !containsExtremeHateOrSlurs(sentence)) {
+          emittedAnyChunk = true;
           writeSseEvent(res, 'speech_chunk', { sentence, index, done });
         }
       }
@@ -870,6 +886,9 @@ export default async function handler(req, res) {
       lruSet(cacheKey, payload);
     }
     if (wantsSse) {
+      if (!emittedAnyChunk && canEarlyEmitSpeech && !payload.skip_tts && !payload.fallback && payload.spoken_reply) {
+        writeSseEvent(res, 'speech_chunk', { sentence: payload.spoken_reply, index: 0, done: true });
+      }
       writeSseEvent(res, 'final', payload);
       return res.end();
     }

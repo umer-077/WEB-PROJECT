@@ -217,7 +217,12 @@ router.patch('/:id', staff, validateBody(customerSchema.partial()), asyncHandler
 
   if (sets.length > 0) {
     params.push(id);
-    await query(`UPDATE customers SET ${sets.join(', ')} WHERE id = ?`, params);
+    try {
+      await query(`UPDATE customers SET ${sets.join(', ')} WHERE id = ?`, params);
+    } catch (error) {
+      if (error?.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'A customer with this phone already exists');
+      throw error;
+    }
   }
   const rows = await query('SELECT * FROM customers WHERE id = ?', [id]);
   res.json({ customer: customerDto(rows[0]) });

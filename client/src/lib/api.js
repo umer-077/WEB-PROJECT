@@ -36,16 +36,20 @@ export async function api(path, options = {}) {
   const { body, headers, ...rest } = options;
   const targetPath = path.startsWith('/') ? path : `/${path}`;
 
-  const isAuthEndpoint = targetPath.startsWith('/api/auth/');
+  const isServerlessEndpoint =
+    targetPath.startsWith('/api/auth/')
+    || targetPath.startsWith('/api/pos-sync')
+    || targetPath.startsWith('/api/barista-chat')
+    || targetPath.startsWith('/api/tts');
 
-  // On standalone static hosting (e.g. Vercel without a live remote VITE_API_URL), resolve non-auth `/api/*`
-  // directly via local POS/CRM store. Auth endpoints must always verify against a real server endpoint.
-  if (targetPath.startsWith('/api/') && !isAuthEndpoint && isStandaloneStaticHost()) {
+  // On standalone static hosting (e.g. Vercel without a live remote VITE_API_URL), resolve non-serverless `/api/*`
+  // directly via local POS/CRM store. Auth & Vercel serverless endpoints must always hit real server handlers.
+  if (targetPath.startsWith('/api/') && !isServerlessEndpoint && isStandaloneStaticHost()) {
     return await handleDemoCrmApi(targetPath, options);
   }
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timeoutId = controller ? window.setTimeout(() => controller.abort(), 4500) : null;
+  const timeoutId = controller ? globalThis.setTimeout(() => controller.abort(), 4500) : null;
 
   try {
     const response = await fetch(`${API_ORIGIN}${targetPath}`, {
@@ -63,7 +67,7 @@ export async function api(path, options = {}) {
     const isStaticFallback =
       !API_ORIGIN &&
       targetPath.startsWith('/api/') &&
-      !isAuthEndpoint &&
+      !isServerlessEndpoint &&
       (contentType.includes('text/html') || response.status === 404 || response.status === 405 || response.status >= 502);
 
     if (isStaticFallback) {
@@ -83,12 +87,12 @@ export async function api(path, options = {}) {
     return payload;
   } catch (err) {
     if (err instanceof ApiError) throw err;
-    if (targetPath.startsWith('/api/') && !isAuthEndpoint) {
+    if (targetPath.startsWith('/api/') && !isServerlessEndpoint) {
       return await handleDemoCrmApi(targetPath, options);
     }
     throw err;
   } finally {
-    if (timeoutId) window.clearTimeout(timeoutId);
+    if (timeoutId) globalThis.clearTimeout(timeoutId);
   }
 }
 

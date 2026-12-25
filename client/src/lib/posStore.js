@@ -34,6 +34,8 @@ const STAFF_SESSION_KEY = 'brew-house-ops-session-v4';
 
 let channelInstance = null;
 let inFlightWrites = 0;
+let writeGeneration = 0;
+let clientWriteQueue = Promise.resolve();
 let lastServerRevision = 0;
 let syncMeta = {
   status: 'connecting', // 'connecting' | 'live' | 'offline' | 'error'
@@ -96,14 +98,39 @@ function syncLocalCustomerOrders(state) {
     state.orders.forEach((o) => {
       const existing = readLocalOrder(o.id);
       if (existing) {
-        const custStatus = o.stage === 'confirmed' ? 'Received' : stageToCustomerStatus(o.stage);
-        if (existing.status !== custStatus || Boolean(existing.paid) !== Boolean(o.paid)) {
+        const rawStatus = o.orderStatus || o.status || o.stage;
+        const custStatus = o.stage === 'confirmed' ? 'Received' : stageToCustomerStatus(rawStatus);
+        const receiptInfo = state.receipts?.[o.tableNumber] || null;
+        const resolvedReceiptAt =
+          o.receiptSentAt
+          || (receiptInfo?.sentAt && (!receiptInfo.tableSessionId || !o.tableSessionId || receiptInfo.tableSessionId === o.tableSessionId)
+            ? receiptInfo.sentAt
+            : null)
+          || existing.receiptSentAt
+          || null;
+        const nextGrand = Number(o.grandTotal ?? existing.grandTotal ?? existing.total ?? 0);
+        const nextDiscountPct = Number(o.discountPct ?? existing.discountPct ?? 0);
+        const nextDiscountAmt = Number(o.discountAmount ?? existing.discountAmount ?? 0);
+        const nextTax = Number(o.tax ?? o.gstAmount ?? existing.tax ?? 0);
+        if (
+          existing.status !== custStatus
+          || Boolean(existing.paid) !== Boolean(o.paid)
+          || (existing.receiptSentAt || null) !== resolvedReceiptAt
+          || Number(existing.grandTotal ?? existing.total ?? 0) !== nextGrand
+          || Number(existing.discountPct || 0) !== nextDiscountPct
+        ) {
           saveLocalOrder({
             ...existing,
             status: custStatus,
             paid: Boolean(o.paid),
             checkNumber: o.checkNumber || existing.checkNumber,
             paymentMethod: o.paymentMethod || existing.paymentMethod,
+            discountPct: nextDiscountPct,
+            discountAmount: nextDiscountAmt,
+            tax: nextTax,
+            grandTotal: nextGrand,
+            total: nextGrand,
+            receiptSentAt: resolvedReceiptAt,
             updatedAt: o.updatedAt || state.updatedAt,
           });
         }
@@ -162,17 +189,20 @@ function dispatchCloudAction(action, payload = {}) {
   const optimistic = applyPosAction(prevState, action, payload);
   persistLocalState(optimistic, true);
 
-  // 2. Push action atomically to shared cloud endpoint (/api/pos-sync -> Vercel Blob / Vite live)
+  // 2. Serialize cloud mutations FIFO so rapid clicks never arrive out of order or clobber rollbacks
   if (typeof fetch !== 'undefined') {
+    const myWriteGen = ++writeGeneration;
     inFlightWrites += 1;
-    fetch(POS_SYNC_ENDPOINT, {
-      method: 'POST',
-      credentials: 'include',
-      headers: getStaffAuthHeaders(),
-      keepalive: true,
-      body: JSON.stringify({ action, payload }),
-    })
-      .then(async (res) => {
+
+    const runWrite = async () => {
+      try {
+        const res = await fetch(POS_SYNC_ENDPOINT, {
+          method: 'POST',
+          credentials: 'include',
+          headers: getStaffAuthHeaders(),
+          keepalive: true,
+          body: JSON.stringify({ action, payload }),
+        });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.ok) {
           const errMsg = data?.error || `POS sync rejected (HTTP ${res.status})`;
@@ -180,20 +210,17 @@ function dispatchCloudAction(action, payload = {}) {
           err.status = res.status;
           throw err;
         }
-        return data;
-      })
-      .then((data) => {
         syncMeta = {
           status: 'live',
           storage: data.storage || 'cloud',
           lastSyncedAt: new Date().toISOString(),
           lastError: null,
         };
-        if (data.revision) {
-          lastServerRevision = Number(data.revision || 0);
+        const respRev = Number(data.revision || data.state?.revision || 0);
+        if (respRev > 0) {
+          lastServerRevision = Math.max(lastServerRevision, respRev);
         }
-        if (data.state && inFlightWrites <= 1) {
-          lastServerRevision = Number(data.revision || data.state.revision || 0);
+        if (data.state && myWriteGen === writeGeneration) {
           persistLocalState(data.state, true);
         } else if (data.order) {
           saveLocalOrder({
@@ -202,11 +229,15 @@ function dispatchCloudAction(action, payload = {}) {
           });
           notifySubscribers();
         }
-      })
-      .catch((err) => {
-        // Roll back rejected optimistic mutation and expose error to UI
+      } catch (err) {
+        // Only roll back directly to prevState if no newer writes were queued after this one;
+        // otherwise trigger a fresh cloud pull once the queue drains so we never clobber newer writes.
         if (err?.status && err.status >= 400) {
-          persistLocalState(prevState, true);
+          if (myWriteGen === writeGeneration) {
+            persistLocalState(prevState, true);
+          } else {
+            queueMicrotask(() => syncPosFromCloud({ force: true }));
+          }
         }
         syncMeta = {
           ...syncMeta,
@@ -214,10 +245,12 @@ function dispatchCloudAction(action, payload = {}) {
           lastError: err?.message || 'Unable to sync POS action',
         };
         notifySubscribers();
-      })
-      .finally(() => {
+      } finally {
         inFlightWrites = Math.max(0, inFlightWrites - 1);
-      });
+      }
+    };
+
+    clientWriteQueue = clientWriteQueue.then(runWrite, runWrite);
   }
 
   return optimistic;
@@ -266,6 +299,7 @@ export async function syncPosFromCloud({ force = false } = {}) {
   if (typeof fetch === 'undefined') return getPosState();
   if (inFlightWrites > 0 && !force) return getPosState();
 
+  const startWriteGen = writeGeneration;
   try {
     const sinceQuery = !force && lastServerRevision > 0 ? `?since=${lastServerRevision}` : '';
     const res = await fetch(`${POS_SYNC_ENDPOINT}${sinceQuery}`, {
@@ -293,10 +327,16 @@ export async function syncPosFromCloud({ force = false } = {}) {
       return getPosState();
     }
 
-    if (data?.ok && data.state && inFlightWrites === 0) {
+    // Discard poll response if a local write started or completed while this GET was in flight
+    if (data?.ok && data.state && inFlightWrites === 0 && writeGeneration === startWriteGen) {
       const serverRev = Number(data.revision || data.state.revision || 0);
       const localState = getPosState();
-      if (force || lastServerRevision === 0 || serverRev !== lastServerRevision || data.state.updatedAt !== localState.updatedAt) {
+      if (
+        force
+        || lastServerRevision === 0
+        || serverRev > lastServerRevision
+        || (serverRev === lastServerRevision && data.state.updatedAt !== localState.updatedAt)
+      ) {
         lastServerRevision = serverRev;
         return persistLocalState(data.state, true);
       }
