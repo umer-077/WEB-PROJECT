@@ -11650,3 +11650,149 @@ html {
   border-radius: 999px;
   background: linear-gradient(90deg, var(--hb-cherry) 0%, #D98A2B 55%, var(--hb-pistachio) 100%);
 }
+
+/* ==========================================================================
+   FLOATING RETURN PILL EMBLEM + GLOBAL PHONE & LAPTOP OPTIMIZATION
+   ========================================================================== */
+
+.hb-root button,
+.hb-root a {
+  touch-action: manipulation;
+}
+
+.hb-nfc-return-pill {
+  background: #24140E !important;
+  color: #FFFDF9 !important;
+  border: 2px solid #E0A443 !important;
+  box-shadow: 0 8px 24px rgba(30, 18, 13, 0.28), 0 3px 0 #140B08 !important;
+  padding: 6px 16px 6px 7px !important;
+  gap: 10px !important;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease !important;
+}
+
+.hb-nfc-return-pill:hover {
+  transform: translateY(-2px);
+  border-color: #B5CF84 !important;
+  box-shadow: 0 12px 28px rgba(30, 18, 13, 0.34), 0 5px 0 #140B08 !important;
+}
+
+.hb-nfc-return-emblem {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 50% !important;
+  background: #B83A2E !important;
+  border: 1.5px solid #E0A443 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 253, 249, 0.2);
+}
+
+.hb-nfc-return-label {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+/* Laptop Optimization (1024px–1440px): Crisp above-the-fold rhythm */
+@media (min-width: 1024px) {
+  .hb-h1 {
+    font-size: clamp(58px, 6.8vw, 98px);
+    line-height: 0.96;
+  }
+
+  .hb-h2 {
+    font-size: clamp(38px, 4.4vw, 60px);
+    line-height: 1.02;
+  }
+
+  .hb-hero {
+    padding: 40px 0 68px;
+  }
+
+  .hb-sub-hero {
+    padding: 36px 0 54px;
+  }
+
+  .hb-section {
+    padding: 84px 0 92px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 560px;
+  }
+
+  .hb-footer {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 420px;
+  }
+}
+
+/* Tablet Optimization (641px–1023px) */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .hb-container {
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+
+  .hb-h1 {
+    font-size: clamp(46px, 7.2vw, 66px);
+  }
+
+  .hb-h2 {
+    font-size: clamp(32px, 5vw, 44px);
+  }
+
+  .hb-section {
+    padding: 68px 0 76px;
+  }
+
+  .hb-hero {
+    padding: 36px 0 56px;
+  }
+}
+
+/* Phone Optimization (<= 640px): Fast, thumb-friendly, zero horizontal leak */
+@media (max-width: 640px) {
+  .hb-h1 {
+    font-size: clamp(36px, 10.2vw, 48px);
+    line-height: 0.98;
+  }
+
+  .hb-h2 {
+    font-size: clamp(27px, 7.5vw, 35px);
+    line-height: 1.05;
+  }
+
+  .hb-lead {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .hb-hero {
+    padding: 28px 0 46px;
+  }
+
+  .hb-sub-hero {
+    padding: 24px 0 38px;
+  }
+
+  .hb-section {
+    padding: 52px 0 60px;
+  }
+
+  .hb-nfc-return-pill {
+    height: 44px !important;
+    padding: 5px 13px 5px 6px !important;
+    font-size: 12.5px !important;
+    gap: 8px !important;
+  }
+
+  .hb-nfc-return-emblem {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  .hb-nfc-return-emblem svg {
+    width: 17px;
+    height: 17px;
+  }
+}

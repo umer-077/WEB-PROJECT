@@ -374,17 +374,17 @@ export function HoneybunLayout({
             className="hb-nfc-return-pill"
             aria-label={nfcReturn.fromNfc ? 'Back to your NFC Table Menu to place an order' : 'Open NFC Table Menu to place an order'}
           >
-            <span className="hb-nfc-return-icon" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
-                <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
-                <line x1="6" y1="2" x2="6" y2="4" />
-                <line x1="10" y1="2" x2="10" y2="4" />
-                <line x1="14" y1="2" x2="14" y2="4" />
+            <span className="hb-nfc-return-icon hb-nfc-return-emblem" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
+                <path d="M12.2 10.2C12.2 8.4 13.8 8.2 13.8 6.4" stroke="#E0A443" strokeWidth="2.1" strokeLinecap="round" />
+                <path d="M17.2 9.8C17.2 7.8 18.8 7.5 18.8 5.6" stroke="#E0A443" strokeWidth="2.1" strokeLinecap="round" />
+                <path d="M7.5 13.5H21.5V18.8C21.5 22.3 18.7 25 15.2 25H13.8C10.3 25 7.5 22.3 7.5 18.8V13.5Z" fill="#FFFDF9" />
+                <path d="M21.5 15.2H23.4C25 15.2 26.2 16.4 26.2 18C26.2 19.6 25 20.8 23.4 20.8H21.2" stroke="#FFFDF9" strokeWidth="2.2" strokeLinecap="round" />
+                <path d="M9.6 15.8H19.4" stroke="#B83A2E" strokeWidth="1.8" strokeLinecap="round" />
+                <path d="M6.5 27.2H22.5" stroke="#E0A443" strokeWidth="2.2" strokeLinecap="round" />
               </svg>
             </span>
-            <span className="hb-nfc-return-dot" aria-hidden="true" />
-            <span>{nfcReturn.fromNfc ? 'Back to Table Menu' : 'Preview Menu'}</span>
+            <span className="hb-nfc-return-label">{nfcReturn.fromNfc ? 'Back to Table Menu' : 'Preview Menu'}</span>
             {nfcReturn.basketCount > 0 && (
               <span className="hb-nfc-return-badge" aria-label={`${nfcReturn.basketCount} items in basket`}>
                 {nfcReturn.basketCount}
