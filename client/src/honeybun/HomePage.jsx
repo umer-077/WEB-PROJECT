@@ -160,6 +160,15 @@ export function HoneybunHomePage() {
                 </span>
               </StickerBadge>
             </HeroEntrance>
+
+            {/* Clean mobile-only info strip below hero photo so zero badges cover the photograph */}
+            <div className="hb-hero-mobile-meta" aria-label="Brewing hours and live café status">
+              <span className="hb-hero-meta-pill is-pistachio">Fresh from 8:00</span>
+              <span className="hb-hero-meta-pill is-vanilla">
+                <span className={`hb-status-dot ${status.isOpen ? 'open' : 'closed'}`} aria-hidden="true" />
+                <span>Today · {status.label}</span>
+              </span>
+            </div>
           </div>
         </div>
       </section>
@@ -196,6 +205,9 @@ export function HoneybunHomePage() {
                       <img src={item.image} alt={`${item.name} crafted at Brew House Cafe`} loading="lazy" />
                     </div>
                     <div className="hb-pick-footer-bar hb-showcase-card-copy">
+                      {item.sticker && (
+                        <span className="hb-showcase-mobile-tag">{item.sticker.join(' ')}</span>
+                      )}
                       <h3 className="hb-h4">{item.name}</h3>
                       <p className="hb-showcase-card-note">{item.note}</p>
                     </div>
