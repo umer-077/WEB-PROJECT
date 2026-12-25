@@ -16,8 +16,20 @@ const BANNER_PROMPTS = [
   { kicker: 'COFFEE OR BITE?', text: 'Speak to Hasan for picks' },
 ];
 
+let sharedFxCtx = null;
+let hasUserAudioGesture = false;
+
+function canStartWebAudio() {
+  if (typeof window === 'undefined') return false;
+  if (typeof navigator !== 'undefined' && navigator.userActivation) {
+    return navigator.userActivation.hasBeenActive || hasUserAudioGesture;
+  }
+  return hasUserAudioGesture;
+}
+
 function playBeep(freq = 640, dur = 0.07) {
   try {
+    if (!canStartWebAudio()) return;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
@@ -35,10 +47,8 @@ function playBeep(freq = 640, dur = 0.07) {
   } catch { /* ignore */ }
 }
 
-let sharedFxCtx = null;
-
 function getFxAudioContext() {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || !canStartWebAudio()) return null;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return null;
@@ -413,10 +423,13 @@ export function BaristaVoiceAgent({
   useEffect(() => { actionRef.current = action; }, [action]);
   useEffect(() => { panelOpenRef.current = panelOpen; }, [panelOpen]);
 
-  // Auto-unlock shared Web Audio FX context on first user tap/click so fall & landing FX play crisply!
+  // Auto-unlock shared Web Audio FX context on first user tap/click so fall & landing FX play crisply without autoplay warnings!
   useEffect(() => {
     const unlock = () => {
-      getFxAudioContext();
+      hasUserAudioGesture = true;
+      if (sharedFxCtx && sharedFxCtx.state === 'suspended') {
+        sharedFxCtx.resume().catch(() => {});
+      }
     };
     window.addEventListener('pointerdown', unlock, { once: true, passive: true });
     window.addEventListener('keydown', unlock, { once: true, passive: true });
@@ -518,7 +531,7 @@ export function BaristaVoiceAgent({
       fetch('/api/tts/stream?warm=1')
         .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
         .then((info) => {
-          if (info?.fallback) {
+          if (info?.fallback || info?.hasFishKey === false) {
             ttsStreamAvailableRef.current = false;
             if (!ttsFallbackNotifiedRef.current) {
               ttsFallbackNotifiedRef.current = true;
@@ -526,10 +539,6 @@ export function BaristaVoiceAgent({
             }
           } else if (info?.ok) {
             ttsStreamAvailableRef.current = true;
-            if (info.hasFishKey === false && !ttsFallbackNotifiedRef.current) {
-              ttsFallbackNotifiedRef.current = true;
-              console.info('[Hasan Voice] Fish Audio key missing on server — using browser voice fallback.');
-            }
           }
         })
         .catch(() => {});
@@ -579,21 +588,25 @@ export function BaristaVoiceAgent({
       audioRef.current = el;
     }
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
-        if (audioCtxRef.current.state === 'suspended') {
-          audioCtxRef.current.resume().catch(() => {});
-        }
-        if (!analyserRef.current) {
-          analyserRef.current = audioCtxRef.current.createAnalyser();
-          analyserRef.current.fftSize = 256;
-          analyserRef.current.smoothingTimeConstant = 0.42;
-          analyserRef.current.connect(audioCtxRef.current.destination);
-        }
-        if (!sourceNodeRef.current) {
-          sourceNodeRef.current = audioCtxRef.current.createMediaElementSource(audioRef.current);
-          sourceNodeRef.current.connect(analyserRef.current);
+      if (canStartWebAudio()) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+            audioCtxRef.current = new AudioCtx();
+          }
+          if (audioCtxRef.current.state === 'suspended') {
+            audioCtxRef.current.resume().catch(() => {});
+          }
+          if (!analyserRef.current) {
+            analyserRef.current = audioCtxRef.current.createAnalyser();
+            analyserRef.current.fftSize = 256;
+            analyserRef.current.smoothingTimeConstant = 0.42;
+            analyserRef.current.connect(audioCtxRef.current.destination);
+          }
+          if (!sourceNodeRef.current) {
+            sourceNodeRef.current = audioCtxRef.current.createMediaElementSource(audioRef.current);
+            sourceNodeRef.current.connect(analyserRef.current);
+          }
         }
       }
     } catch { /* ignore WebAudio restrictions */ }
@@ -1687,7 +1700,7 @@ export function BaristaVoiceAgent({
                   className="hb-v3-input"
                   value={action === 'listening' ? liveTranscript : typedInput}
                   onChange={(e) => setTypedInput(e.target.value)}
-                  placeholder={action === 'listening' ? 'Listening…' : 'Type or tap mic to ask Hasan...'}
+                  placeholder={action === 'listening' ? 'Listening…' : 'Ask or tap mic…'}
                   aria-label="Speak or type to Hasan"
                   readOnly={action === 'listening'}
                 />
