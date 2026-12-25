@@ -3,6 +3,8 @@ import { Readable } from 'node:stream';
 
 const router = Router();
 const DEFAULT_FISH_VOICE_ID = '2b123a520d8946839a339de6768508d9';
+const DEFAULT_FISH_URDU_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
+const URDU_CHAR_RE = /[\u0600-\u06FF]/g;
 let cachedWorkingFishModel = null;
 
 function sleep(ms) {
@@ -44,6 +46,7 @@ router.get('/stream', async (req, res) => {
 
   const apiKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY;
   const voiceId = process.env.FISH_AUDIO_VOICE_ID || process.env.FISH_VOICE_ID || DEFAULT_FISH_VOICE_ID;
+  const urduVoiceId = process.env.FISH_URDU_VOICE_ID || process.env.FISH_AUDIO_URDU_VOICE_ID || DEFAULT_FISH_URDU_VOICE_ID;
   const envModel = process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro';
 
   if (req.query?.warm === '1' || req.query?.warm === 'true') {
@@ -53,11 +56,15 @@ router.get('/stream', async (req, res) => {
       streaming: true,
       hasFishKey: Boolean(apiKey),
       voiceId,
+      urduVoiceId,
       engine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}` : 'browser-fallback',
     });
   }
 
-  const text = sanitizeForFishAudio(String(req.query?.text || '').trim().slice(0, 420));
+  const rawText = String(req.query?.text || '').trim().slice(0, 420);
+  const langParam = String(req.query?.lang || '').trim().toLowerCase();
+  const isUrdu = langParam.startsWith('ur') || (rawText.match(URDU_CHAR_RE) || []).length >= 4;
+  const text = sanitizeForFishAudio(rawText);
   if (!text) {
     return res.status(400).json({ error: 'Missing text parameter' });
   }
@@ -65,6 +72,8 @@ router.get('/stream', async (req, res) => {
   if (!apiKey) {
     return res.status(503).json({ error: 'FISH_AUDIO_API_KEY / FISH_API_KEY is not configured' });
   }
+
+  const activeVoiceId = isUrdu ? urduVoiceId : voiceId;
 
   const modelsToTry = Array.from(
     new Set([cachedWorkingFishModel, envModel, 's3-pro', 's3-pro-free', 's2-pro', 's2.1-pro-free'].filter(Boolean))
@@ -90,7 +99,7 @@ router.get('/stream', async (req, res) => {
         },
         body: JSON.stringify({
           text,
-          reference_id: voiceId,
+          reference_id: activeVoiceId,
           format: 'mp3',
           mp3_bitrate: 64,
           chunk_length: 100,
