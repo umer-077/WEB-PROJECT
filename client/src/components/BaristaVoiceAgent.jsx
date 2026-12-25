@@ -588,7 +588,9 @@ export function BaristaVoiceAgent({
             ttsUrduFishAvailableRef.current = false;
           } else if (info?.ok) {
             ttsStreamAvailableRef.current = true;
-            ttsUrduFishAvailableRef.current = Boolean(info.hasUrduFishVoice ?? info.hasFishKey);
+            // ONLY use Fish Audio for Urdu when a dedicated Urdu voice ID is explicitly configured;
+            // otherwise route Urdu to native Pakistani `ur-PK-AsadNeural` via /api/tts for accurate pronunciation!
+            ttsUrduFishAvailableRef.current = Boolean(info.hasUrduFishVoice);
           }
         })
         .catch(() => { ttsStreamAvailableRef.current = false; });
@@ -894,9 +896,10 @@ export function BaristaVoiceAgent({
     }
   }, [flushPendingReveal, getSharedAudioElement, setVoiceLevel, startAudioLipSync, stopLipSync]);
 
-  // Enqueues a sentence using ONE consistent Hasan character voice across BOTH English & Urdu:
-  // - Primary: Fish Audio streaming (`/api/tts/stream`) for both Urdu & English (identical voice & accent)
-  // - Automatic failover: `/api/tts` (Node Edge neural) only if Fish Audio is unavailable/errors
+  // Enqueues a bilingual sentence with native pronunciation per language:
+  // - Urdu -> native Pakistani neural voice (`/api/tts?lang=ur-PK` -> ur-PK-AsadNeural + aerab/number refinement)
+  //   unless a dedicated FISH_URDU_VOICE_ID is configured
+  // - English -> Fish Audio streaming (`/api/tts/stream?lang=en-US`) with failover to `/api/tts?lang=en-US` (en-US-GuyNeural)
   const enqueueSpeechChunk = useCallback((sentence, sessionId, afterAction = 'idle', langHint = '') => {
     const isUrdu = isUrduSpeechText(sentence, langHint);
     const clean = sanitizeForSpeech(sentence, isUrdu);
@@ -912,7 +915,14 @@ export function BaristaVoiceAgent({
     let primarySrc = '';
     let fallbackUrl = '';
 
-    if (ttsStreamAvailableRef.current && (!isUrdu || ttsUrduFishAvailableRef.current)) {
+    if (isUrdu) {
+      if (ttsUrduFishAvailableRef.current) {
+        primarySrc = fishUrl;
+        fallbackUrl = nodeUrl;
+      } else if (nodeUrl) {
+        primarySrc = nodeUrl;
+      }
+    } else if (ttsStreamAvailableRef.current) {
       primarySrc = fishUrl;
       fallbackUrl = nodeUrl;
     } else if (nodeUrl) {

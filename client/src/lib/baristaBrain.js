@@ -389,7 +389,7 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
     return chatOnly(
       'menu_question',
       isUrdu
-        ? 'میں نے فری وائی فائی کا کارڈ آپ کی اسکرین پر کھول دیا ہے، آپ ایک ٹیپ میں پاسورڈ کاپی کر سکتے ہیں۔'
+        ? 'میں نے فری وائی فائی آپ کی اسکرین پر کھول دیا ہے، آپ آسانی سے پاس ورڈ کاپی کر سکتے ہیں۔'
         : 'I opened our free Wi-Fi card on your screen so you can copy the password in one tap.',
       'open_wifi'
     );
@@ -498,7 +498,7 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
       show_barista_pick: Boolean(lead),
       replyLang,
       spoken_reply: isUrdu
-        ? `معذرت، یہ ہمارے مینو میں نہیں ہے، لیکن ہمارا ${menuName(lead)} ${spokenRupees(lead.price, true)} میں سب کو بہت پسند ہے۔ کیا آپ یہ ٹرائی کرنا چاہیں گے؟`
+        ? `معذرت، یہ ہمارے مینو میں نہیں ہے، لیکن ہمارا ${menuName(lead)} ${spokenRupees(lead.price, true)} میں سب کو بہت پسند ہے۔ کیا آپ یہ آزمانا چاہیں گے؟`
         : `We do not serve ${offMenuHit.name} here, but our ${lead.name} for ${spokenRupees(lead.price)} is a guest favorite. Want to try it?`,
       ui_cards: alts.map(toUiCard),
       pairing: null,
@@ -600,7 +600,7 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
     const spoken_reply = isUrdu
       ? (inferred.isPriceQuery
           ? `ہمارا ${menuName(lead)} ${spokenRupees(lead.price, true)} کا ہے${second ? ` اور ${menuName(second)} ${spokenRupees(second.price, true)} کا ہے` : ''}۔ کیا شامل کر دوں؟`
-          : `بہترین انتخاب! میں ${menuName(lead)} تجویز کروں گا جو ${spokenRupees(lead.price, true)} کا ہے${second ? `، یا پھر ${menuName(second)} بھی ٹرائی کر سکتے ہیں` : ''}۔`)
+          : `بہترین انتخاب! میں ${menuName(lead)} تجویز کروں گا جو ${spokenRupees(lead.price, true)} کا ہے${second ? `، یا پھر ${menuName(second)} بھی ضرور آزمائیں` : ''}۔`)
       : (inferred.isPriceQuery
           ? `Our ${lead.name} is ${spokenRupees(lead.price)}${second ? ` and ${second.name} is ${spokenRupees(second.price)}` : ''}. Want me to add one?`
           : `Great choice! I recommend our ${lead.name} for ${spokenRupees(lead.price)}${second ? `, or try the ${second.name}` : ''}. Shall I add it?`);
@@ -689,7 +689,7 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
     replyLang,
     spoken_reply: lead
       ? (isUrdu
-          ? `آپ کو ہماری ${menuName(lead)} ضرور پسند آئے گی، قیمت ${spokenRupees(lead.price, true)} ہے۔ نیچے ایڈ بٹن پر ٹیپ کر دیں!`
+          ? `آپ کو ہماری ${menuName(lead)} ضرور پسند آئے گی، قیمت ${spokenRupees(lead.price, true)} ہے۔ نیچے شامل کریں کا بٹن دبا دیں۔`
           : `You will love our ${lead.name} for ${spokenRupees(lead.price)}. Tap Add below whenever you are ready!`)
       : (isUrdu
           ? 'بتائیں آپ کو کیسا ذائقہ پسند ہے، میں آپ کے لیے بہترین آئٹم تجویز کر دیتا ہوں۔'

@@ -240,10 +240,10 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceL
     const [c1, c2] = cards;
     const reply = isUrdu
       ? (c1 && c2
-          ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 650)} کی ہے، یا پھر ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 600)} میں ٹرائی کریں۔`
+          ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 650)} کی ہے، یا پھر ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 600)} میں ضرور آزمائیں۔`
           : c1
-            ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 650)} میں ضرور ٹرائی کریں۔`
-            : 'ہماری ٹھنڈی آئسڈ اسپینش لاٹے یا آئسڈ لاٹے بہت پسند کی جاتی ہے۔')
+            ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 650)} میں ضرور آزمائیں۔`
+            : 'ہماری ٹھنڈی اسپینش لاٹے یا آئس لاٹے بہت پسند کی جاتی ہے۔')
       : (c1 && c2
           ? `Go for our ${c1.name} at ${spokenPrice(c1, 650)}, or a crisp ${c2.name} at ${spokenPrice(c2, 600)}.`
           : c1
@@ -268,9 +268,9 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceL
     const [c1, c2] = cards;
     const reply = isUrdu
       ? (c1 && c2
-          ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 600)} کی ہے، یا پھر اسپیشل ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 720)} میں ٹرائی کریں۔`
+          ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 600)} کی ہے، یا پھر اسپیشل ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 720)} میں ضرور آزمائیں۔`
           : c1
-            ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 600)} میں ٹرائی کریں۔`
+            ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 600)} میں ضرور آزمائیں۔`
             : 'ہماری فلیٹ وائٹ یا پستہ لاٹے بہت شاندار ہیں۔')
       : (c1 && c2
           ? `Try our silky ${c1.name} for ${spokenPrice(c1, 600)}, or our signature ${c2.name} at ${spokenPrice(c2, 720)}.`
@@ -327,7 +327,7 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceL
           ? `ہماری گرم ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 420)} کی ہے، اور تازہ ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 380)} کا ہے۔`
           : c1
             ? `ہماری گرم ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 420)} کی ہے۔`
-            : 'ہماری گرم چاکلیٹ فج براؤنی یا تازہ بٹر کرواساں ٹرائی کریں۔')
+            : 'ہماری گرم چاکلیٹ فج براؤنی یا تازہ بٹر کروسانٹ ضرور آزمائیں۔')
       : (c1 && c2
           ? `Our warm ${c1.name} is ${spokenPrice(c1, 420)}, and our flaky ${c2.name} is ${spokenPrice(c2, 380)}.`
           : c1
@@ -380,7 +380,7 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceL
     const [c1, c2] = cards;
     const reply = isUrdu
       ? (c1 && c2
-          ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 280)} کی ہے، یا پھر ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 350)} میں ٹرائی کریں۔`
+          ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 280)} کی ہے، یا پھر ${toUrduMenuName(c2.name)} ${spokenPrice(c2, 350)} میں ضرور پئیں۔`
           : c1
             ? `ہماری ${toUrduMenuName(c1.name)} ${spokenPrice(c1, 280)} کی ہے، بہت لاجواب بنتی ہے۔`
             : 'ہماری کڑک چائے اور کشمیری گلابی چائے بہت شوق سے پی جاتی ہیں۔')
@@ -427,7 +427,7 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceL
       show_barista_pick: false,
       replyLang,
       spoken_reply: isUrdu
-        ? 'میں نے فری وائی فائی کا کارڈ آپ کی اسکرین پر کھول دیا ہے، آپ ایک ٹیپ میں پاسورڈ کاپی کر سکتے ہیں۔'
+        ? 'میں نے فری وائی فائی آپ کی اسکرین پر کھول دیا ہے، آپ آسانی سے پاس ورڈ کاپی کر سکتے ہیں۔'
         : `Free Wi-Fi is ${wifiSsid}, password ${wifiPass}. Opening the QR card on your screen now.`,
       ui_cards: [],
       pairing: null,
@@ -779,10 +779,11 @@ function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCoun
   const replyLang = detectReplyLang(latestUserText, voiceLang);
   const langRules = replyLang === 'ur'
     ? [
-        'LANGUAGE (STRICT): Write spoken_reply ONLY in fluent, natural everyday Pakistani Urdu script (اردو) — NEVER write Roman Urdu (Latin letters for Urdu words sound broken in voice synthesis!).',
-        'Speak like a warm, polite Lahore cafe barista (e.g. "آپ ہماری آئسڈ اسپینش لاٹے ٹرائی کریں، 650 روپے کی ہے۔").',
-        'Write coffee/menu names cleanly in Urdu phonetic script inside spoken_reply (e.g. آئسڈ اسپینش لاٹے، فلیٹ وائٹ، کڑک چائے، چکن کلب سینڈوچ، بٹر کرواساں) while keeping exact English id & name in ui_cards and addToCart.',
-        'Use proper Urdu punctuation (، ۔ ؟) and write all prices as "<amount> روپے" (e.g. "650 روپے"). NEVER use $ or dollars.',
+        'LANGUAGE (STRICT): Write spoken_reply ONLY in fluent, polite everyday Pakistani Urdu script (اردو) — NEVER write Roman Urdu and NEVER mix English letters inside Urdu sentences.',
+        'Use natural spoken Lahore Urdu idioms and simple verbs (آزمائیں، لیں، پئیں، منگوائیں، پسند کریں گے) instead of awkward literal translations or Anglicisms like "ٹرائی کریں" or "ٹیپ کریں".',
+        'Example style: "آپ ہماری ٹھنڈی اسپینش لاٹے ضرور آزمائیں، قیمت 650 روپے ہے۔"',
+        'Write menu names smoothly in Urdu script inside spoken_reply (e.g. اسپینش لاٹے، فلیٹ وائٹ، کڑک چائے، چکن کلب سینڈوچ، بٹر کروسانٹ) while keeping exact English id & name in ui_cards and addToCart.',
+        'Always write "پاس ورڈ" with a space, use proper Urdu punctuation (، ۔ ؟), and write all prices as "<amount> روپے" (e.g. "650 روپے"). NEVER use $ or dollars.',
       ].join('\n')
     : [
         'LANGUAGE (STRICT): Write spoken_reply in crisp, natural conversational English. Never repeat phrases from history.',
