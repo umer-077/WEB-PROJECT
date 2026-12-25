@@ -75,10 +75,34 @@ function resolveOrderReceiptSentAt(order, receiptInfo) {
   if (receiptInfo.tableSessionId && order.tableSessionId) {
     return receiptInfo.tableSessionId === order.tableSessionId ? receiptInfo.sentAt : null;
   }
-  if (order.createdAt && receiptInfo.sentAt < order.createdAt) {
-    return null;
+  const sentMs = Date.parse(receiptInfo.sentAt);
+  if (Number.isNaN(sentMs)) return null;
+  if (order.createdAt) {
+    const createdMs = Date.parse(order.createdAt);
+    if (!Number.isNaN(createdMs) && sentMs < createdMs) {
+      return null;
+    }
   }
   return receiptInfo.sentAt;
+}
+
+function resolveTableReceiptSentAt(receiptInfo, activeSessionId, activeOrders) {
+  if (!receiptInfo?.sentAt || !Array.isArray(activeOrders) || activeOrders.length === 0) {
+    return null;
+  }
+  if (receiptInfo.tableSessionId) {
+    return activeSessionId && receiptInfo.tableSessionId === activeSessionId
+      ? receiptInfo.sentAt
+      : null;
+  }
+  const sentMs = Date.parse(receiptInfo.sentAt);
+  if (Number.isNaN(sentMs)) return null;
+  const orderTimes = activeOrders
+    .map((o) => Date.parse(o.createdAt))
+    .filter((ms) => !Number.isNaN(ms));
+  if (orderTimes.length === 0) return null;
+  const earliestOrderMs = Math.min(...orderTimes);
+  return sentMs >= earliestOrderMs ? receiptInfo.sentAt : null;
 }
 
 function sanitizeOrderForCustomer(order, receiptInfo = null) {
@@ -293,15 +317,12 @@ export default async function handler(req, res) {
           .filter((o) => Number(o.tableNumber) === check.tableNumber && !o.paid && o.stage !== 'cancelled')
           .map((o) => sanitizeOrderForCustomer(o, receiptInfo));
         const activeSessionId = tableRecord?.tableSessionId || null;
-        const validTableReceiptAt =
-          receiptInfo?.sentAt && (!receiptInfo.tableSessionId || receiptInfo.tableSessionId === activeSessionId)
-            ? receiptInfo.sentAt
-            : null;
+        const validTableReceiptAt = resolveTableReceiptSentAt(receiptInfo, activeSessionId, orders);
         res.status(200).json({
           ok: true,
           tableNumber: check.tableNumber,
           orders,
-          receiptSentAt: orders.length > 0 ? validTableReceiptAt : null,
+          receiptSentAt: validTableReceiptAt,
           revision: state.revision,
           storage,
         });

@@ -546,17 +546,15 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceL
  * - Passes 0 items for greetings, pure small talk, jokes, or unclear audio (~85% token reduction!)
  * - Passes ONLY the top 10–12 matching items (`id, name, price, category` — no long descriptions!)
  */
-const MENU_SIGNAL_RE = /\b(coffee|espresso|latte|cappuccino|americano|flat white|cold brew|iced|cold|hot|warm|sweet|strong|bold|bitter|creamy|caramel|pistachio|vanilla|irish|vienna|matcha|chai|tea|karak|kashmiri|masala|ramen|noodle|dim sum|dumpling|burger|smash|sandwich|club|panini|pasta|alfredo|breakfast|avocado|egg|pancake|fries|garlic|croissant|brownie|cheesecake|cinnamon|bakery|dessert|pastry|cake|lemonade|margarita|mint|shake|milkshake|oreo|cooler|drink|eat|food|hungry|bhook|thanda|thandi|garam|meetha|price|cost|how much|kitne|kitna|rate|recommend|suggest|best|popular|signature|order|add|menu|pick|mood|tired|sleepy|stressed|cozy|focus|energy|cheap|budget|under)\b|کافی|چائے|رامین|برگر|ٹھنڈا|گرم|میٹھا|بھوک|قیمت/i;
+const MENU_SIGNAL_RE = /\b(coffee|espresso|latte|cappuccino|americano|flat white|cold brew|iced|cold|hot|warm|sweet|strong|bold|bitter|creamy|caramel|pistachio|vanilla|irish|vienna|matcha|chai|tea|karak|kashmiri|sandwich|club|panini|turkey|swiss|grilled|toast|avocado|egg|croissant|almond|brownie|cheesecake|bakery|dessert|pastry|cake|drink|eat|food|hungry|bhook|thanda|thandi|garam|meetha|price|cost|how much|kitne|kitna|rate|recommend|suggest|best|popular|signature|order|add|menu|pick|mood|tired|sleepy|stressed|cozy|focus|energy|cheap|budget|under)\b|کافی|چائے|سینڈوچ|پینینی|ٹوسٹ|کرواساں|براؤنی|چیز کیک|ٹھنڈا|گرم|میٹھا|بھوک|قیمت/i;
 
 const CATEGORY_HINTS = [
-  { re: /iced|cold|chill|thanda|thandi|summer|refresh/i, cats: ['iced coffee', 'coolers & shakes', 'tea & chai'] },
+  { re: /iced|cold|chill|thanda|thandi|summer|refresh/i, cats: ['iced coffee', 'tea & chai'] },
   { re: /hot|warm|garam|cozy|rain|winter|strong|tired|sleepy|wake|energy|focus/i, cats: ['hot coffee', 'specialty coffee', 'tea & chai'] },
-  { re: /sweet|creamy|caramel|pistachio|vanilla|dessert|bakery|cake|brownie|croissant|pastry|meetha/i, cats: ['bakery & desserts', 'specialty coffee', 'iced coffee', 'coolers & shakes'] },
-  { re: /chai|tea|karak|kashmiri|masala|matcha/i, cats: ['tea & chai'] },
-  { re: /ramen|noodle|asian|dim sum|dumpling|soup|spicy/i, cats: ['ramen & asian fusion'] },
-  { re: /burger|sandwich|panini|pasta|hungry|food|lunch|dinner|meal|bhook|khana|eat/i, cats: ['sandwiches & burgers', 'ramen & asian fusion', 'breakfast & sides'] },
-  { re: /breakfast|morning|egg|avocado|pancake|fries|side|snack/i, cats: ['breakfast & sides', 'bakery & desserts'] },
-  { re: /shake|oreo|lemonade|margarita|mint|cooler|non.?coffee/i, cats: ['coolers & shakes', 'tea & chai'] },
+  { re: /sweet|creamy|caramel|pistachio|vanilla|dessert|bakery|cake|brownie|croissant|almond|cheesecake|pastry|meetha/i, cats: ['bakery & pastries', 'specialty coffee', 'iced coffee'] },
+  { re: /chai|tea|karak|kashmiri|matcha/i, cats: ['tea & chai'] },
+  { re: /sandwich|club|panini|turkey|swiss|grilled|toast|avocado|egg|hungry|food|lunch|dinner|breakfast|morning|meal|snack|bhook|khana|eat/i, cats: ['sandwiches & toast', 'bakery & pastries'] },
+  { re: /non.?coffee/i, cats: ['tea & chai', 'sandwiches & toast', 'bakery & pastries'] },
 ];
 
 function selectRelevantMenuItems(userMessage, safeMenu, limit = 12) {
