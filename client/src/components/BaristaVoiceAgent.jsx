@@ -869,7 +869,7 @@ export function BaristaVoiceAgent({
         }
         if (isStatic && fallbackText) {
           const liveUrl = ttsStreamAvailableRef.current
-            ? `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&lang=en-US&v=2b123a`
+            ? `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&lang=en-US&v=2b123a-s3`
             : (nodeTtsAvailableRef.current ? `/api/tts?text=${encodeURIComponent(fallbackText)}&lang=en-US` : '');
           if (liveUrl) {
             audioQueueRef.current.unshift({ src: liveUrl, fallbackUrl: '', fallbackText, isStatic: false, isUrdu: false });
@@ -913,7 +913,7 @@ export function BaristaVoiceAgent({
     if (speakSessionRef.current !== sessionId) return;
 
     const langParam = isUrdu ? 'ur-PK' : 'en-US';
-    const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=2b123a`;
+    const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=2b123a-s3`;
     const nodeUrl = nodeTtsAvailableRef.current
       ? `/api/tts?text=${encodeURIComponent(clean)}&lang=${langParam}`
       : '';
@@ -943,7 +943,7 @@ export function BaristaVoiceAgent({
     const sessionId = speakSessionRef.current;
     const cleanGreeting = sanitizeForSpeech(GREETING_LINE, false);
     if (ttsStreamAvailableRef.current) {
-      const greetingFishUrl = `/api/tts/stream?text=${encodeURIComponent(cleanGreeting)}&lang=en-US&v=2b123a`;
+      const greetingFishUrl = `/api/tts/stream?text=${encodeURIComponent(cleanGreeting)}&lang=en-US&v=2b123a-s3`;
       audioQueueRef.current.push({
         src: greetingFishUrl,
         fallbackUrl: HASAN_GREETING_AUDIO_URL,

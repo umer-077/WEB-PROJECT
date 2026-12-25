@@ -66,18 +66,19 @@ export function sanitizeForFishAudioEdge(raw, isUrdu = false) {
 }
 
 export function buildFishBody(text, referenceId, model, isUrdu = false) {
-  const isFreeTier = String(model || '').endsWith('-free');
-  if (isUrdu) {
+  const m = String(model || '');
+  const isS3 = m.startsWith('s3-');
+  const isFreeTier = m.endsWith('-free');
+  if (isS3) {
+    // S3-Pro / S3-Pro-Free manages chunking & sampling internally; sending identical clean
+    // parameters for BOTH English and Urdu keeps the exact same voice timbre & steady tone.
     return {
       text,
       reference_id: referenceId,
       format: 'mp3',
       mp3_bitrate: 64,
-      chunk_length: 200,
-      normalize: false,
-      temperature: 0.45,
-      top_p: 0.75,
-      latency: 'balanced',
+      normalize: true,
+      latency: isFreeTier ? 'balanced' : 'low',
     };
   }
   return {
@@ -85,9 +86,9 @@ export function buildFishBody(text, referenceId, model, isUrdu = false) {
     reference_id: referenceId,
     format: 'mp3',
     mp3_bitrate: 64,
-    chunk_length: 100,
-    normalize: true,
-    ...(!isFreeTier ? { latency: 'low' } : { latency: 'balanced' }),
+    chunk_length: isUrdu ? 200 : 120,
+    normalize: !isUrdu,
+    latency: 'balanced',
   };
 }
 
@@ -182,7 +183,7 @@ export default async function handler(req) {
 
   const activeVoiceId = (isUrdu && urduVoiceId) ? urduVoiceId : voiceId;
   const modelsToTry = Array.from(
-    new Set([cachedWorkingFishModel, envModel, 's3-pro', 's2.1-pro-free', 's2-pro', 's3-pro-free'].filter(Boolean))
+    new Set([cachedWorkingFishModel, envModel, 's3-pro', 's3-pro-free', 's2-pro', 's2.1-pro-free'].filter(Boolean))
   );
 
   for (const model of modelsToTry) {

@@ -815,7 +815,7 @@ function writeSseEvent(res, eventName, dataObj) {
   res.flush?.();
 }
 
-async function streamOpenAICompat({ url, apiKey, body, timeoutMs = 6000, onSentence }) {
+async function streamOpenAICompat({ url, apiKey, body, timeoutMs = 6000, onSentence, singleChunk = false }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -853,6 +853,8 @@ async function streamOpenAICompat({ url, apiKey, body, timeoutMs = 6000, onSente
         emittedOffset = text.length;
         return;
       }
+
+      if (singleChunk) return;
 
       const boundary = remaining.match(/^([\s\S]{16,}?[.!?۔؟])\s+/);
       if (boundary) {
@@ -1114,6 +1116,7 @@ export default async function handler(req, res) {
             messages,
           },
           onSentence,
+          singleChunk: replyLang === 'ur',
         });
         if (rawContent) {
           const parsed = safeParseJson(rawContent);
@@ -1150,6 +1153,7 @@ export default async function handler(req, res) {
           apiKey: groqKey,
           body,
           onSentence,
+          singleChunk: replyLang === 'ur',
         });
         if (rawContent) {
           const parsed = safeParseJson(rawContent);
