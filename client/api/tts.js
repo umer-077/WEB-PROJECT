@@ -3,19 +3,16 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { escapeXmlForSsml, refineUrduForTts } from '../lib/urduPhonetics.js';
 
 /**
- * High-Definition Bilingual Male Voice Endpoint for Hasan (Brew House AI Barista)
+ * High-Definition Unified Bilingual Male Voice Endpoint for Hasan (Brew House AI Barista)
  *
- * Urdu Mode (refined native Pakistani accent — zero tweaked/broken words):
- *  1. Optional Fish Audio Urdu voice (ONLY when an Urdu-trained `FISH_URDU_VOICE_ID` is explicitly set)
- *  2. Primary: Microsoft Edge Neural `ur-PK-AsadNeural` with `-5%` natural prosody rate,
- *     Urdu number-to-words conversion, and Pakistani Urdu diacritic/homograph refinement
- *  3. Secondary failover: Microsoft Edge Neural `ur-IN-SalmanNeural`
- *  4. Last-resort failover: Google Urdu TTS (`tl=ur`)
- *
- * English Mode (natural male English accent):
- *  1. Primary: Fish Audio Neural TTS (`s3-pro` / `FISH_MODEL`) with `FISH_AUDIO_VOICE_ID`
- *  2. Secondary failover: Microsoft Edge Neural `en-US-GuyNeural` -> `en-GB-RyanNeural`
- *  3. Last-resort failover: Google English TTS (`tl=en`)
+ * Keeps ONE consistent character voice & calm monotonic tone across BOTH Urdu and English:
+ *  1. Primary (both Urdu & English): Fish Audio Neural TTS (`s3-pro` / `FISH_MODEL`) using
+ *     `FISH_AUDIO_VOICE_ID` (optional `FISH_URDU_VOICE_ID` override only if explicitly set) with
+ *     low-variance sampling (`temperature: 0.25`, `top_p: 0.5`, `chunk_length: 200`, `prosody: { speed: 1, volume: 0 }`).
+ *     Urdu uses `refineUrduForTts()` (number words + aerab); English stays strictly in Latin script.
+ *  2. Failover (only when Fish Audio is unavailable):
+ *     - Urdu: Microsoft Edge Neural `ur-PK-AsadNeural` (`-5%` rate, `+0Hz` pitch) -> `ur-IN-SalmanNeural` -> Google Urdu
+ *     - English: Microsoft Edge Neural `en-US-AndrewMultilingualNeural` (`0%` rate, `+0Hz` pitch) -> `en-US-GuyNeural` -> Google English
  */
 
 const DEFAULT_FISH_VOICE_ID = '802e3bc2b27e49c2995d23ef70e6ac89';
@@ -62,11 +59,14 @@ export function sanitizeForTts(raw, isUrdu = false) {
     .replace(/&/g, ' and ')
     .replace(/[—–·•]/g, ', ')
     .replace(/\s+-\s+/g, ', ')
-    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
-    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
-    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'السلام عليكم')
-    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'السلام عليكم')
-    .replace(/\balhamdulillah\b/gi, 'الحمد لله')
+    // Keep English greetings in Latin script so Fish Audio never shifts register mid-sentence!
+    .replace(/السلامُ?\s*عل[یي]کم/g, 'Assalam-o-Alaikum')
+    .replace(/وعل[یي]کمُ?\s*السلام/g, 'Wa-Alaikum-Assalam')
+    .replace(/الحمدُ?\s*لل[ہه]|الحمدللہ/g, 'Alhamdulillah')
+    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa-Alaikum-Assalam')
+    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa-Alaikum-Assalam')
+    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'Assalam-o-Alaikum')
+    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'Assalam-o-Alaikum')
     .replace(/,\s*,+/g, ', ')
     .replace(/\s+,/g, ',')
     .replace(/\s+/g, ' ')
@@ -79,11 +79,13 @@ export function sanitizeForFishAudio(raw) {
 }
 
 async function openFishAudioStream(text, apiKey, voiceId) {
+  const envModel = process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro';
   const modelsToTry = Array.from(
-    new Set([cachedWorkingFishModel, process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL, 's2.1-pro-free', 's3-pro', 's3-pro-free'].filter(Boolean))
+    new Set([cachedWorkingFishModel, envModel, 's3-pro', 's2.1-pro-free', 's3-pro-free'].filter(Boolean))
   );
 
   for (const model of modelsToTry) {
+    const isFreeTier = String(model || '').endsWith('-free');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9000);
     try {
@@ -98,9 +100,16 @@ async function openFishAudioStream(text, apiKey, voiceId) {
           text,
           reference_id: voiceId,
           format: 'mp3',
-          latency: 'balanced',
-          chunk_length: 120,
+          mp3_bitrate: 64,
+          chunk_length: 200,
+          temperature: 0.25,
+          top_p: 0.5,
+          prosody: {
+            speed: 1.0,
+            volume: 0,
+          },
           normalize: true,
+          latency: isFreeTier ? 'balanced' : 'low',
         }),
         signal: controller.signal,
       });
@@ -230,12 +239,14 @@ export default async function handler(req, res) {
       ok: true,
       warm: true,
       hasFishKey: Boolean(fishKey),
-      hasUrduFishVoice: Boolean(fishKey && fishUrduVoiceId),
-      urduEngine: (fishKey && fishUrduVoiceId) ? `fish-audio-${preferredModel}-ur` : 'ms-ur-PK-AsadNeural',
+      hasUrduFishVoice: Boolean(fishKey),
+      unifiedVoice: true,
+      monotonicProsody: true,
+      urduEngine: fishKey ? `fish-audio-${preferredModel}-ur` : 'ms-ur-PK-AsadNeural',
       voiceId: fishEnVoiceId,
       edgeVoices: {
         ur: 'ur-PK-AsadNeural',
-        en: 'en-US-GuyNeural',
+        en: 'en-US-AndrewMultilingualNeural',
       },
       engine: fishKey ? `fish-audio-${preferredModel}` : 'edge-neural-bilingual',
     });
@@ -256,12 +267,12 @@ export default async function handler(req, res) {
   }
 
   // =========================================================================
-  // URDU MODE: Native Pakistani Urdu neural voice (`ur-PK-AsadNeural`, -5% rate,
-  // Urdu number words + aerab refinement). Never sends Urdu to an English voice clone!
+  // URDU MODE: Same Fish Audio character voice primary with monotonic prosody
+  // (override only if FISH_URDU_VOICE_ID is set); Edge ur-PK-AsadNeural failover.
   // =========================================================================
   if (isUrdu) {
-    if (fishKey && fishUrduVoiceId) {
-      const fishStream = await openFishAudioStream(prepared, fishKey, fishUrduVoiceId);
+    if (fishKey) {
+      const fishStream = await openFishAudioStream(prepared, fishKey, fishUrduVoiceId || fishEnVoiceId);
       if (fishStream) {
         res.statusCode = 200;
         res.setHeader('Content-Type', 'audio/mpeg');
@@ -358,12 +369,13 @@ export default async function handler(req, res) {
     .replace(/السلام عليكم|السلام علیکم/g, 'Assalamu Alaikum')
     .replace(/الحمد لله|الحمدللہ/g, 'Alhamdulillah');
 
-  audioBuf = await synthesizeEdgeReliable('en-US-GuyNeural', edgeEnglish);
-  engineUsed = 'ms-male-en-US-GuyNeural';
+  const englishProsody = { rate: '0%', pitch: '+0Hz' };
+  audioBuf = await synthesizeEdgeReliable('en-US-AndrewMultilingualNeural', edgeEnglish, englishProsody);
+  engineUsed = 'ms-male-en-US-AndrewMultilingualNeural';
 
   if (!audioBuf) {
-    audioBuf = await synthesizeEdgeReliable('en-GB-RyanNeural', edgeEnglish);
-    engineUsed = 'ms-male-en-GB-RyanNeural';
+    audioBuf = await synthesizeEdgeReliable('en-US-GuyNeural', edgeEnglish, englishProsody);
+    engineUsed = 'ms-male-en-US-GuyNeural';
   }
 
   if (!audioBuf) {

@@ -4,10 +4,11 @@ import { refineUrduForTts } from '../../lib/urduPhonetics.js';
  * True Zero-Buffer Fish Audio Edge Streaming Route: GET /api/tts/stream?text=...&lang=...
  * - Runs on Vercel Edge Runtime (`export const config = { runtime: 'edge' }`)
  * - Streams `new Response(fishRes.body, ...)` directly to the browser with ZERO server-side buffering
- * - NEVER sends Urdu text to an English Fish Audio voice clone (which distorts/tweaks Urdu words):
- *   when Urdu arrives without an explicit `FISH_URDU_VOICE_ID`, returns `422 useNodeTts: true` so
- *   the client plays native Pakistani `ur-PK-AsadNeural` via `/api/tts`.
- * - Handles Fish Audio `429` concurrency limits with 1 automatic 300ms backoff retry
+ * - Uses ONE consistent Hasan character voice (`FISH_AUDIO_VOICE_ID`) and LOW-VARIANCE MONOTONIC
+ *   prosody (`temperature: 0.25`, `top_p: 0.5`, `chunk_length: 200`, `prosody: { speed: 1, volume: 0 }`)
+ *   across BOTH English and Urdu so the tone/accent never shifts mid-sentence or between turns.
+ * - Uses `refineUrduForTts()` (Urdu number words + aerab) for crisp Urdu pronunciation while keeping
+ *   English utterances cleanly in Latin script (no mid-sentence Arabic script switches).
  */
 
 export const config = {
@@ -51,11 +52,14 @@ export function sanitizeForFishAudioEdge(raw, isUrdu = false) {
     .replace(/&/g, ' and ')
     .replace(/[—–·•]/g, ', ')
     .replace(/\s+-\s+/g, ', ')
-    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
-    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
-    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'السلام عليكم')
-    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'السلام عليكم')
-    .replace(/\balhamdulillah\b/gi, 'الحمد لله')
+    // Keep English greetings in Latin script so Fish Audio never switches script/register mid-sentence!
+    .replace(/السلامُ?\s*عل[یي]کم/g, 'Assalam-o-Alaikum')
+    .replace(/وعل[یي]کمُ?\s*السلام/g, 'Wa-Alaikum-Assalam')
+    .replace(/الحمدُ?\s*لل[ہه]|الحمدللہ/g, 'Alhamdulillah')
+    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa-Alaikum-Assalam')
+    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa-Alaikum-Assalam')
+    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'Assalam-o-Alaikum')
+    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'Assalam-o-Alaikum')
     .replace(/,\s*,+/g, ', ')
     .replace(/\s+,/g, ',')
     .replace(/\s+/g, ' ')
@@ -69,7 +73,13 @@ function buildFishBody(text, referenceId, model) {
     reference_id: referenceId,
     format: 'mp3',
     mp3_bitrate: 64,
-    chunk_length: 100,
+    chunk_length: 200,
+    temperature: 0.25,
+    top_p: 0.5,
+    prosody: {
+      speed: 1.0,
+      volume: 0,
+    },
     normalize: true,
     ...(!isFreeTier ? { latency: 'low' } : { latency: 'balanced' }),
   };
@@ -122,8 +132,10 @@ export default async function handler(req) {
         runtime: 'edge',
         streaming: true,
         hasFishKey: Boolean(apiKey),
-        hasUrduFishVoice: Boolean(apiKey && urduVoiceId),
-        urduEngine: (apiKey && urduVoiceId) ? `fish-audio-${cachedWorkingFishModel || envModel}-ur` : 'ms-ur-PK-AsadNeural',
+        hasUrduFishVoice: Boolean(apiKey),
+        unifiedVoice: true,
+        monotonicProsody: true,
+        urduEngine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}-ur` : 'ms-ur-PK-AsadNeural',
         voiceId,
         engine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}` : 'edge-neural-fallback',
       }),
@@ -148,16 +160,6 @@ export default async function handler(req) {
   }
 
   const isUrdu = isUrduSpeechEdge(rawText, langParam);
-  if (isUrdu && !urduVoiceId) {
-    return new Response(
-      JSON.stringify({ error: 'Route Urdu speech to /api/tts for native ur-PK-AsadNeural voice', useNodeTts: true, lang: 'ur-PK' }),
-      {
-        status: 422,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-      }
-    );
-  }
-
   const prepared = sanitizeForFishAudioEdge(rawText, isUrdu);
   if (!prepared) {
     return new Response(JSON.stringify({ error: 'Empty text' }), {
@@ -173,7 +175,8 @@ export default async function handler(req) {
     });
   }
 
-  const activeVoiceId = isUrdu ? urduVoiceId : voiceId;
+  // ONE consistent character voice across both English & Urdu (override only if FISH_URDU_VOICE_ID is explicitly set)
+  const activeVoiceId = (isUrdu && urduVoiceId) ? urduVoiceId : voiceId;
   const modelsToTry = Array.from(
     new Set([cachedWorkingFishModel, envModel, 's3-pro', 's2.1-pro-free', 's3-pro-free'].filter(Boolean))
   );

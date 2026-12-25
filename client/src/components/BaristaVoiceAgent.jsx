@@ -588,9 +588,8 @@ export function BaristaVoiceAgent({
             ttsUrduFishAvailableRef.current = false;
           } else if (info?.ok) {
             ttsStreamAvailableRef.current = true;
-            // ONLY use Fish Audio for Urdu when a dedicated Urdu voice ID is explicitly configured;
-            // otherwise route Urdu to native Pakistani `ur-PK-AsadNeural` via /api/tts for accurate pronunciation!
-            ttsUrduFishAvailableRef.current = Boolean(info.hasUrduFishVoice);
+            // Use the exact same Fish Audio character voice across both English & Urdu so tone never jumps!
+            ttsUrduFishAvailableRef.current = Boolean(info.hasUrduFishVoice ?? info.hasFishKey);
           }
         })
         .catch(() => { ttsStreamAvailableRef.current = false; });
@@ -896,10 +895,8 @@ export function BaristaVoiceAgent({
     }
   }, [flushPendingReveal, getSharedAudioElement, setVoiceLevel, startAudioLipSync, stopLipSync]);
 
-  // Enqueues a bilingual sentence with native pronunciation per language:
-  // - Urdu -> native Pakistani neural voice (`/api/tts?lang=ur-PK` -> ur-PK-AsadNeural + aerab/number refinement)
-  //   unless a dedicated FISH_URDU_VOICE_ID is configured
-  // - English -> Fish Audio streaming (`/api/tts/stream?lang=en-US`) with failover to `/api/tts?lang=en-US` (en-US-GuyNeural)
+  // Enqueues the full reply as ONE continuous Fish Audio call (same voice & accent across Urdu + English)
+  // so pitch/tone stays smooth and monotonic from start to finish (zero inter-sentence seams).
   const enqueueSpeechChunk = useCallback((sentence, sessionId, afterAction = 'idle', langHint = '') => {
     const isUrdu = isUrduSpeechText(sentence, langHint);
     const clean = sanitizeForSpeech(sentence, isUrdu);
@@ -910,19 +907,12 @@ export function BaristaVoiceAgent({
     const nodeUrl = nodeTtsAvailableRef.current
       ? `/api/tts?text=${encodeURIComponent(clean)}&lang=${langParam}`
       : '';
-    const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=64k`;
+    const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=mono1`;
 
     let primarySrc = '';
     let fallbackUrl = '';
 
-    if (isUrdu) {
-      if (ttsUrduFishAvailableRef.current) {
-        primarySrc = fishUrl;
-        fallbackUrl = nodeUrl;
-      } else if (nodeUrl) {
-        primarySrc = nodeUrl;
-      }
-    } else if (ttsStreamAvailableRef.current) {
+    if (ttsStreamAvailableRef.current && (!isUrdu || ttsUrduFishAvailableRef.current)) {
       primarySrc = fishUrl;
       fallbackUrl = nodeUrl;
     } else if (nodeUrl) {
@@ -1195,9 +1185,8 @@ export function BaristaVoiceAgent({
               try {
                 const parsedEvt = JSON.parse(dataStr);
                 if (evName === 'speech_chunk' && parsedEvt?.sentence) {
-                  // Start bilingual TTS immediately on Sentence 1 while LLM finishes ui_cards!
-                  streamedSentenceCount += 1;
-                  enqueueSpeechChunk(parsedEvt.sentence, mySpeakSession, 'idle', parsedEvt.lang || '');
+                  // Do NOT fire separate per-sentence TTS requests — each independent request
+                  // re-samples prosody and causes audible tone shifts. Synthesize the full reply once on `final`.
                 } else if (evName === 'final') {
                   finalData = parsedEvt;
                 }
