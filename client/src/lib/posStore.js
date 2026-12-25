@@ -101,11 +101,16 @@ function syncLocalCustomerOrders(state) {
         const rawStatus = o.orderStatus || o.status || o.stage;
         const custStatus = o.stage === 'confirmed' ? 'Received' : stageToCustomerStatus(rawStatus);
         const receiptInfo = state.receipts?.[o.tableNumber] || null;
+        const sentMs = receiptInfo?.sentAt ? Date.parse(receiptInfo.sentAt) : NaN;
+        const createdMs = o.createdAt ? Date.parse(o.createdAt) : NaN;
+        const receiptMatchesOrder =
+          !Number.isNaN(sentMs)
+          && (receiptInfo?.tableSessionId && o.tableSessionId
+            ? receiptInfo.tableSessionId === o.tableSessionId
+            : Number.isNaN(createdMs) || sentMs >= createdMs);
         const resolvedReceiptAt =
           o.receiptSentAt
-          || (receiptInfo?.sentAt && (!receiptInfo.tableSessionId || !o.tableSessionId || receiptInfo.tableSessionId === o.tableSessionId)
-            ? receiptInfo.sentAt
-            : null)
+          || (receiptMatchesOrder ? receiptInfo.sentAt : null)
           || existing.receiptSentAt
           || null;
         const nextGrand = Number(o.grandTotal ?? existing.grandTotal ?? existing.total ?? 0);

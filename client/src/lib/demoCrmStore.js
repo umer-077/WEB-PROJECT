@@ -121,14 +121,14 @@ function createSeedState() {
       status: 'received',
       paymentMethod: 'raast',
       paymentStatus: 'unpaid',
-      subtotal: 2450,
-      tax: 123,
-      total: 2573,
+      subtotal: 1990,
+      tax: 100,
+      total: 2090,
       orderNote: 'Split tab at table',
       createdAt: todayIso(4),
       items: [
-        { id: 'item-ramen-and-asian-0', name: 'Signature Tonkotsu Ramen', quantity: 1, unitPrice: 1250, price: 1250, categoryName: 'Ramen & Asian Fusion' },
-        { id: 'item-iced-coffee-0', name: 'Iced Latte', quantity: 2, unitPrice: 600, price: 600, categoryName: 'Iced coffee' },
+        { id: 'item-sandwiches-and-toast-chicken-club-sandwich', name: 'Chicken Club Sandwich', quantity: 1, unitPrice: 790, price: 790, categoryName: 'Sandwiches & Toast' },
+        { id: 'item-iced-coffee-iced-latte', name: 'Iced Latte', quantity: 2, unitPrice: 600, price: 600, categoryName: 'Iced Coffee' },
       ],
     },
   ];
@@ -153,7 +153,7 @@ function createSeedState() {
     { id: 'cust-2', name: 'Hamza Raza', phone: '0321-8899114', visitCount: 5, totalSpend: 8940, favoriteItems: ['Flat White', 'Vienna Coffee'], tags: ['Regular', 'Card'], notes: 'Always asks for extra-hot micro-foam.', lastVisit: todayIso(34) },
     { id: 'cust-3', name: 'Zainab Malik', phone: '0333-5522190', visitCount: 4, totalSpend: 6850, favoriteItems: ['Latte', 'Iced Latte'], tags: ['Group Regular'], notes: 'Usually books Table #5 with coworkers.', lastVisit: todayIso(11) },
     { id: 'cust-4', name: 'Saad Mahmood', phone: '0301-7766431', visitCount: 3, totalSpend: 3980, favoriteItems: ['Americano', 'Irish Coffee'], tags: ['Morning Walk-in'], notes: 'Quick takeaway coffee before office.', lastVisit: todayIso(58) },
-    { id: 'cust-5', name: 'Sana & Friends', phone: '0345-1109283', visitCount: 2, totalSpend: 4820, favoriteItems: ['Signature Tonkotsu Ramen', 'Iced Latte'], tags: ['Raast QR'], notes: 'Loves shared table tab.', lastVisit: todayIso(4) },
+    { id: 'cust-5', name: 'Sana & Friends', phone: '0345-1109283', visitCount: 2, totalSpend: 4820, favoriteItems: ['Chicken Club Sandwich', 'Iced Latte'], tags: ['Raast QR'], notes: 'Loves shared table tab.', lastVisit: todayIso(4) },
   ];
 
   const settings = {
@@ -683,11 +683,16 @@ export async function handleDemoCrmApi(rawPath, options = {}) {
     const posOrder = (pos.orders || []).find((o) => String(o.id) === id);
     if (posOrder) {
       const receiptInfo = pos.receipts?.[posOrder.tableNumber] || null;
+      const sentMs = receiptInfo?.sentAt ? Date.parse(receiptInfo.sentAt) : NaN;
+      const createdMs = posOrder.createdAt ? Date.parse(posOrder.createdAt) : NaN;
+      const receiptMatchesOrder =
+        !Number.isNaN(sentMs)
+        && (receiptInfo?.tableSessionId && posOrder.tableSessionId
+          ? receiptInfo.tableSessionId === posOrder.tableSessionId
+          : Number.isNaN(createdMs) || sentMs >= createdMs);
       const receiptSentAt =
         posOrder.receiptSentAt
-        || (receiptInfo?.sentAt && (!receiptInfo.tableSessionId || !posOrder.tableSessionId || receiptInfo.tableSessionId === posOrder.tableSessionId)
-          ? receiptInfo.sentAt
-          : null);
+        || (receiptMatchesOrder ? receiptInfo.sentAt : null);
       return {
         order: {
           id: posOrder.id,
