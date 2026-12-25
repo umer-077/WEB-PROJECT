@@ -12,7 +12,7 @@ function canonicalPhoneDigits(raw) {
   return digits;
 }
 
-const STORAGE_KEY = 'brew-house-live-crm-v2';
+const STORAGE_KEY = 'brew-house-live-crm-v3';
 const SESSION_USER_KEY = 'brew-house-demo-staff-user';
 const CHANNEL_NAME = 'brew-house-live-crm-sync';
 
@@ -500,13 +500,14 @@ export async function handleDemoCrmApi(rawPath, options = {}) {
       }
       return {
         ...fallback,
-        categories: state.categories,
-        items: state.items,
+        categories: fallback.categories,
+        items: fallback.items,
         etaMinutes: 5,
         activeQueueCount: state.orders.filter((o) => ['received', 'preparing'].includes(o.status)).length,
       };
     }
-    return { categories: state.categories, items: state.items };
+    const freshMenu = buildFallbackMenu(5, 't5r8e1');
+    return { categories: freshMenu.categories, items: freshMenu.items };
   }
   if (pathname === '/api/menu' && method === 'POST') {
     const item = { _id: `item-${Date.now()}`, available: true, ...body };
