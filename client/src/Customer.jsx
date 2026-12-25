@@ -1310,30 +1310,29 @@ function MenuPage() {
             </p>
           </section>
 
-          {/* 1b. NFC Card Notice when guest opens /table without tapping an NFC card */}
+          {/* 1b. Editorial NFC Card Notice when guest opens /table without tapping an NFC card */}
           {!hasSelectedTable && (
             <section
+              className="hb-nfc-prompt-card"
               aria-label="Tap table NFC card to order"
-              style={{
-                background: '#FFFDF9',
-                border: '2px solid #A7182B',
-                borderRadius: 20,
-                padding: '16px 18px',
-                boxShadow: '0 8px 24px rgba(59, 33, 23, 0.08)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 12,
-              }}
             >
-              <div>
-                <strong style={{ display: 'block', fontSize: 15.5, color: '#3B2117' }}>NFC Table Card Required to Order</strong>
-                <span style={{ fontSize: 13, color: '#684839' }}>
-                  You can browse our full menu below — tap the NFC card on your table stand whenever you’re ready to order.
+              <div className="hb-nfc-prompt-lead">
+                <span className="hb-nfc-prompt-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6 8.32a7.43 7.43 0 0 1 0 7.36" />
+                    <path d="M9.46 6.21a11.76 11.76 0 0 1 0 11.58" />
+                    <path d="M12.91 4.1a15.91 15.91 0 0 1 .01 15.8" />
+                    <path d="M16.37 2a20.16 20.16 0 0 1 0 20" />
+                  </svg>
                 </span>
+                <div className="hb-nfc-prompt-copy">
+                  <strong className="hb-nfc-prompt-title">Tap your table’s NFC card to order</strong>
+                  <span className="hb-nfc-prompt-sub">
+                    Browse the full menu below — hold your phone near your table stand whenever you’re ready.
+                  </span>
+                </div>
               </div>
-              <Link className="button button-light" to="/visit" style={{ fontSize: 13, padding: '8px 14px' }}>
+              <Link className="hb-nfc-prompt-cta" to="/visit">
                 Visit &amp; Hours →
               </Link>
             </section>
