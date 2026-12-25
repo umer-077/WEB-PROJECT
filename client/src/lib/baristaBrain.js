@@ -40,13 +40,13 @@ const SENSORY_NOTES = [
   { re: /shake|milkshake|oreo|frappe/i, note: 'Thick, frosty, and creamy house treat.' },
 ];
 
-const URDU_SCRIPT_RE = /[\u0600-\u06FF]/;
-const ROMAN_URDU_RE = /\b(?:tum|aap|yaar|bhai|bhaar|jao|karo|kya|kia|hai|hain|nahi|nai|mujhe|mera|meri|teri|tera|chahiye|batao|dikhao|theek|kuch|mein|aur|thanda|thandi|garam|pilao|khana|bhook|bhookh|thak|gaya|gayi|acha|achha|shukriya|shukria|jazakallah|salam|assalam|walaikum|wsalam|kaise|kese|haal|scene|haan|hanji|bilkul|dafa|bakwas|chalo|abhi|bohat|bahut|lagta|meetha|meethi|kitne|kitna|kitnay|qeemat|sasta|sasti|bulao|mangwana|le\s*aao|allah\s*hafiz|khuda\s*hafiz|nashta|kahan|kidhar)\b/i;
+const URDU_SCRIPT_RE = /[\u0600-\u06FF\u0900-\u097F]/;
+const ROMAN_URDU_RE = /\b(?:tum|aap|yaar|bhai|bhaar|jao|karo|kya|kia|hai|hain|ho|hoon|hun|nahi|nai|mujhe|mera|meri|teri|tera|chahiye|chahie|batao|bataiye|dikhao|theek|kuch|mein|aur|sunao|halchal|haal|kaisa|kaisi|kaise|kese|thanda|thandi|garam|pilao|peena|peene|khana|khane|bhook|bhookh|thak|gaya|gayi|acha|achha|shukriya|shukria|jazakallah|salam|assalam|walaikum|wsalam|scene|haan|hanji|bilkul|dafa|bakwas|chalo|abhi|bohat|bahut|lagta|meetha|meethi|kitne|kitna|kitnay|qeemat|sasta|sasti|bulao|mangwana|mangwa|le\s*aao|allah\s*hafiz|khuda\s*hafiz|nashta|kahan|kidhar)\b/i;
 
 const URDU_MENU_NAMES = [
-  [/iced spanish latte/i, 'آئسڈ اسپینش لاٹے'],
-  [/iced latte/i, 'آئسڈ لاٹے'],
-  [/iced americano/i, 'آئسڈ امریکانو'],
+  [/iced spanish latte/i, 'آئس اسپینش لاٹے'],
+  [/iced latte/i, 'آئس لاٹے'],
+  [/iced americano/i, 'آئس امریکانو'],
   [/cold brew/i, 'کولڈ بریو'],
   [/pistachio latte/i, 'پستہ لاٹے'],
   [/salted caramel latte/i, 'سالٹڈ کیرامل لاٹے'],
@@ -64,8 +64,8 @@ const URDU_MENU_NAMES = [
   [/smoked turkey.*swiss sandwich/i, 'اسموکڈ ٹرکی اینڈ سوئس سینڈوچ'],
   [/avocado.*egg toast/i, 'ایووکاڈو اینڈ ایگ ٹوسٹ'],
   [/chocolate fudge brownie/i, 'چاکلیٹ فج براؤنی'],
-  [/almond croissant/i, 'آلمنڈ کرواساں'],
-  [/butter croissant/i, 'بٹر کرواساں'],
+  [/almond croissant/i, 'آلمنڈ کروسانٹ'],
+  [/butter croissant/i, 'بٹر کروسانٹ'],
   [/new york cheesecake/i, 'نیویارک چیز کیک'],
   [/karak chai/i, 'کڑک چائے'],
   [/kashmiri pink tea/i, 'کشمیری گلابی چائے'],

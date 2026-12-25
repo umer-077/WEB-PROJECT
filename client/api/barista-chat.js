@@ -3,6 +3,7 @@ import {
   containsExtremeHateOrSlurs,
   isStiffSafetyRefusal,
 } from '../lib/profanityGuard.js';
+import { normalizeUrduDisplayText } from '../lib/urduPhonetics.js';
 
 /**
  * Ultra-Low-Latency Streaming AI Voice Barista Endpoint for Hasan (Brew House Cafe)
@@ -133,9 +134,9 @@ function cardFromMenu(menuSummary, names = []) {
 }
 
 const URDU_MENU_NAMES = [
-  [/iced spanish latte/i, 'آئسڈ اسپینش لاٹے'],
-  [/iced latte/i, 'آئسڈ لاٹے'],
-  [/iced americano/i, 'آئسڈ امریکانو'],
+  [/iced spanish latte/i, 'آئس اسپینش لاٹے'],
+  [/iced latte/i, 'آئس لاٹے'],
+  [/iced americano/i, 'آئس امریکانو'],
   [/cold brew/i, 'کولڈ بریو'],
   [/pistachio latte/i, 'پستہ لاٹے'],
   [/salted caramel latte/i, 'سالٹڈ کیرامل لاٹے'],
@@ -153,8 +154,8 @@ const URDU_MENU_NAMES = [
   [/smoked turkey.*swiss sandwich/i, 'اسموکڈ ٹرکی اینڈ سوئس سینڈوچ'],
   [/avocado.*egg toast/i, 'ایووکاڈو اینڈ ایگ ٹوسٹ'],
   [/chocolate fudge brownie/i, 'چاکلیٹ فج براؤنی'],
-  [/almond croissant/i, 'آلمنڈ کرواساں'],
-  [/butter croissant/i, 'بٹر کرواساں'],
+  [/almond croissant/i, 'آلمنڈ کروسانٹ'],
+  [/butter croissant/i, 'بٹر کروسانٹ'],
   [/new york cheesecake/i, 'نیویارک چیز کیک'],
   [/karak chai/i, 'کڑک چائے'],
   [/kashmiri pink tea/i, 'کشمیری گلابی چائے'],
@@ -171,11 +172,13 @@ function toUrduMenuName(name) {
 }
 
 const URDU_SCRIPT_DETECT_RE = /[\u0600-\u06FF]/;
-const ROMAN_URDU_DETECT_RE = /\b(?:tum|aap|yaar|bhai|bhaar|jao|karo|kya|kia|hai|hain|nahi|nai|mujhe|mera|meri|teri|tera|chahiye|batao|dikhao|theek|kuch|mein|aur|thanda|thandi|garam|pilao|khana|bhook|bhookh|thak|gaya|gayi|acha|achha|shukriya|shukria|jazakallah|salam|assalam|walaikum|wsalam|kaise|kese|haal|scene|haan|hanji|bilkul|dafa|bakwas|chalo|abhi|bohat|bahut|lagta|meetha|meethi|kitne|kitna|kitnay|qeemat|sasta|sasti|bulao|mangwana|le\s*aao|allah\s*hafiz|khuda\s*hafiz|nashta|kahan|kidhar)\b/i;
+const DEVANAGARI_DETECT_RE = /[\u0900-\u097F]/;
+const ROMAN_URDU_DETECT_RE = /\b(?:tum|aap|yaar|bhai|bhaar|jao|karo|kya|kia|hai|hain|ho|hoon|hun|nahi|nai|mujhe|mera|meri|teri|tera|chahiye|chahie|batao|bataiye|dikhao|theek|kuch|mein|aur|sunao|halchal|haal|kaisa|kaisi|kaise|kese|thanda|thandi|garam|pilao|peena|peene|khana|khane|bhook|bhookh|thak|gaya|gayi|acha|achha|shukriya|shukria|jazakallah|salam|assalam|walaikum|wsalam|scene|haan|hanji|bilkul|dafa|bakwas|chalo|abhi|bohat|bahut|lagta|meetha|meethi|kitne|kitna|kitnay|qeemat|sasta|sasti|bulao|mangwana|mangwa|le\s*aao|allah\s*hafiz|khuda\s*hafiz|nashta|kahan|kidhar)\b/i;
 
 function detectReplyLang(userText, voiceLang = 'en-US') {
   const raw = String(userText || '').trim();
   if (URDU_SCRIPT_DETECT_RE.test(raw)) return 'ur';
+  if (DEVANAGARI_DETECT_RE.test(raw)) return 'ur';
   if (ROMAN_URDU_DETECT_RE.test(raw)) return 'ur';
   if (String(voiceLang || '').trim().toLowerCase().startsWith('ur')) return 'ur';
   return 'en';
@@ -611,10 +614,9 @@ export function normalizeSpokenPrices(text, replyLang = 'en') {
     .replace(/\s+/g, ' ')
     .trim();
   if (isUrdu) {
-    out = out
-      .replace(/([\d,]+)\s*rupees?\b/gi, (_, digits) => `${String(digits).replace(/,/g, '')} روپے`)
-      .replace(/ك/g, 'ک')
-      .replace(/ي/g, 'ی');
+    out = normalizeUrduDisplayText(
+      out.replace(/([\d,]+)\s*rupees?\b/gi, (_, digits) => `${String(digits).replace(/,/g, '')} روپے`)
+    );
   }
   return out;
 }
@@ -779,10 +781,13 @@ function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCoun
   const replyLang = detectReplyLang(latestUserText, voiceLang);
   const langRules = replyLang === 'ur'
     ? [
-        'LANGUAGE (STRICT): Write spoken_reply ONLY in fluent, polite everyday Pakistani Urdu script (اردو) — NEVER write Roman Urdu and NEVER mix English letters inside Urdu sentences.',
-        'Use natural spoken Lahore Urdu idioms and simple verbs (آزمائیں، لیں، پئیں، منگوائیں، پسند کریں گے) instead of awkward literal translations or Anglicisms like "ٹرائی کریں" or "ٹیپ کریں".',
-        'Example style: "آپ ہماری ٹھنڈی اسپینش لاٹے ضرور آزمائیں، قیمت 650 روپے ہے۔"',
-        'Write menu names smoothly in Urdu script inside spoken_reply (e.g. اسپینش لاٹے، فلیٹ وائٹ، کڑک چائے، چکن کلب سینڈوچ، بٹر کروسانٹ) while keeping exact English id & name in ui_cards and addToCart.',
+        'LANGUAGE (STRICT): Write spoken_reply ONLY in fluent, natural everyday Pakistani Urdu script (اردو) — NEVER write Roman Urdu, NEVER write Devanagari/Hindi, and NEVER mix English letters inside Urdu sentences.',
+        'If the guest transcript has stray Hindi/Devanagari letters (e.g. हाल-चाल), understand them as spoken Urdu and reply purely in natural Pakistani Urdu.',
+        'SPELLING & NATURAL IDIOMS: ALWAYS spell café as "کیفے" (NEVER "کافے"). Use natural Lahore Urdu (آزمائیں، لیں، پئیں، منگوائیں، رونق ہے، بالکل ٹھیک ہوں) — NEVER write awkward calques like "شادی شادی", "ٹرائی کریں", or "آپ کو پینے کو دل کر رہا ہے".',
+        'NEVER repeat or copy your previous reply from conversation history — vary your wording naturally on every turn.',
+        'Example small-talk style: "الحمدللہ بالکل ٹھیک ہوں، آپ سنائیں؟ آج کیفے میں بڑی اچھی رونق ہے، کافی یا چائے لیں گے؟"',
+        'Example menu style: "آپ ہماری آئس اسپینش لاٹے ضرور آزمائیں، قیمت 650 روپے ہے۔"',
+        'Write menu names smoothly in Urdu script inside spoken_reply (e.g. آئس اسپینش لاٹے، فلیٹ وائٹ، کڑک چائے، چکن کلب سینڈوچ، بٹر کروسانٹ) while keeping exact English id & name in ui_cards and addToCart.',
         'Always write "پاس ورڈ" with a space, use proper Urdu punctuation (، ۔ ؟), and write all prices as "<amount> روپے" (e.g. "650 روپے"). NEVER use $ or dollars.',
       ].join('\n')
     : [

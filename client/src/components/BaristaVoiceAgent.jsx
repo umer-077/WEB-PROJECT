@@ -298,6 +298,115 @@ function playWalkStepSfx(isLeft = true) {
 }
 
 const URDU_CHAR_DETECT_RE = /[\u0600-\u06FF]/g;
+const DEVANAGARI_DETECT_RE = /[\u0900-\u097F]/;
+
+// Converts stray Hindi Devanagari words that Android Chrome Web Speech API injects
+// when a user speaks Urdu while the mic language is set to EN (e.g. "kya हाल-चाल hai" -> "kya haal-chaal hai").
+const COMMON_DEVANAGARI_TO_ROMAN_URDU = [
+  [/हाल[\s-]*चाल/g, 'haal-chaal'],
+  [/हाल/g, 'haal'],
+  [/चाल/g, 'chaal'],
+  [/कैसे/g, 'kaise'],
+  [/कैसा/g, 'kaisa'],
+  [/कैसी/g, 'kaisi'],
+  [/क्या/g, 'kya'],
+  [/और/g, 'aur'],
+  [/सुनाओ/g, 'sunao'],
+  [/बताओ/g, 'batao'],
+  [/बताइए/g, 'bataiye'],
+  [/ठीक/g, 'theek'],
+  [/अच्छा/g, 'achha'],
+  [/शुक्रिया/g, 'shukriya'],
+  [/सलाम/g, 'salam'],
+  [/मुझे/g, 'mujhe'],
+  [/चाहिए/g, 'chahiye'],
+  [/कॉफी|कॉफ़ी/g, 'coffee'],
+  [/कैफे|कैफ़े/g, 'cafe'],
+  [/चाय/g, 'chai'],
+  [/ठंडी/g, 'thandi'],
+  [/ठंडा/g, 'thanda'],
+  [/गर्म|गरम/g, 'garam'],
+  [/खाना/g, 'khana'],
+  [/भूख/g, 'bhook'],
+  [/मीठा/g, 'meetha'],
+  [/मेनू/g, 'menu'],
+  [/बिल/g, 'bill'],
+  [/हैं/g, 'hain'],
+  [/है/g, 'hai'],
+  [/हो/g, 'ho'],
+  [/हूँ|हूं/g, 'hoon'],
+  [/नहीं/g, 'nahi'],
+  [/हाँ|हां/g, 'haan'],
+  [/कुछ/g, 'kuch'],
+  [/मेरा/g, 'mera'],
+  [/मेरी/g, 'meri'],
+  [/आप/g, 'aap'],
+  [/तुम/g, 'tum'],
+  [/यार/g, 'yaar'],
+  [/भाई/g, 'bhai'],
+];
+
+const DEV_VOWELS = {
+  'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo',
+  'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऋ': 'ri',
+};
+const DEV_MATRAS = {
+  'ा': 'a', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo',
+  'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ं': 'n', 'ँ': 'n', 'ः': 'h', '्': '',
+};
+const DEV_CONSONANTS = {
+  'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n',
+  'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n',
+  'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n',
+  'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+  'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm',
+  'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'w',
+  'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h',
+  'क़': 'q', 'ख़': 'kh', 'ग़': 'gh', 'ज़': 'z', 'ड़': 'r', 'ढ़': 'rh', 'फ़': 'f',
+};
+
+function cleanSpeechTranscript(raw) {
+  let out = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!out || !DEVANAGARI_DETECT_RE.test(out)) return out;
+  for (const [re, rep] of COMMON_DEVANAGARI_TO_ROMAN_URDU) {
+    out = out.replace(re, rep);
+  }
+  if (!DEVANAGARI_DETECT_RE.test(out)) return out.replace(/\s+/g, ' ').trim();
+  let res = '';
+  for (let i = 0; i < out.length; i += 1) {
+    const pair = out.slice(i, i + 2);
+    const ch = out[i];
+    if (DEV_CONSONANTS[pair]) {
+      const next = out[i + 2];
+      res += DEV_CONSONANTS[pair];
+      if (next && DEV_MATRAS[next] !== undefined) {
+        res += DEV_MATRAS[next];
+        i += 2;
+      } else {
+        if (next && DEVANAGARI_DETECT_RE.test(next)) res += 'a';
+        i += 1;
+      }
+    } else if (DEV_CONSONANTS[ch]) {
+      const next = out[i + 1];
+      res += DEV_CONSONANTS[ch];
+      if (next && DEV_MATRAS[next] !== undefined) {
+        res += DEV_MATRAS[next];
+        i += 1;
+      } else if (next && DEVANAGARI_DETECT_RE.test(next)) {
+        res += 'a';
+      }
+    } else if (DEV_VOWELS[ch]) {
+      res += DEV_VOWELS[ch];
+    } else if (DEV_MATRAS[ch] !== undefined) {
+      res += DEV_MATRAS[ch];
+    } else if (ch === '़') {
+      // ignore stray nukta
+    } else {
+      res += ch;
+    }
+  }
+  return res.replace(/\s+/g, ' ').trim();
+}
 
 function isUrduSpeechText(rawText, langHint = '') {
   const hint = String(langHint || '').trim().toLowerCase();
@@ -1504,7 +1613,7 @@ export function BaristaVoiceAgent({
             combined = `${combined} ${piece}`;
           }
         }
-        const trimmed = combined.replace(/\s+/g, ' ').trim();
+        const trimmed = cleanSpeechTranscript(combined);
         if (!trimmed) return;
 
         heardRef.current = trimmed;
