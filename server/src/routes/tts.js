@@ -67,7 +67,7 @@ router.get('/stream', async (req, res) => {
   }
 
   const modelsToTry = Array.from(
-    new Set([cachedWorkingFishModel, envModel, 's3-pro', 's2.1-pro-free', 's3-pro-free'].filter(Boolean))
+    new Set([cachedWorkingFishModel, envModel, 's3-pro', 's3-pro-free', 's2-pro', 's2.1-pro-free'].filter(Boolean))
   );
   const abortController = new AbortController();
   req.on('close', () => {

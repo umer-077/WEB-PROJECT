@@ -76,23 +76,21 @@ export function sanitizeForFishAudio(raw, isUrdu = false) {
 
 async function openFishAudioStream(text, apiKey, voiceId, isUrdu = false) {
   const modelsToTry = Array.from(
-    new Set([cachedWorkingFishModel, process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL, 's3-pro', 's2.1-pro-free', 's2-pro', 's3-pro-free'].filter(Boolean))
+    new Set([cachedWorkingFishModel, process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL, 's3-pro', 's3-pro-free', 's2-pro', 's2.1-pro-free'].filter(Boolean))
   );
 
   for (const model of modelsToTry) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9000);
     try {
-      const body = isUrdu
+      const isS3 = String(model || '').startsWith('s3-');
+      const body = isS3
         ? {
             text,
             reference_id: voiceId,
             format: 'mp3',
             mp3_bitrate: 64,
-            chunk_length: 200,
-            normalize: false,
-            temperature: 0.45,
-            top_p: 0.75,
+            normalize: true,
             latency: 'balanced',
           }
         : {
@@ -100,8 +98,8 @@ async function openFishAudioStream(text, apiKey, voiceId, isUrdu = false) {
             reference_id: voiceId,
             format: 'mp3',
             mp3_bitrate: 64,
-            chunk_length: 120,
-            normalize: true,
+            chunk_length: isUrdu ? 200 : 120,
+            normalize: !isUrdu,
             latency: 'balanced',
           };
 
