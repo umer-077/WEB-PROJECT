@@ -698,7 +698,7 @@ export function BaristaVoiceAgent({
             ttsUrduFishAvailableRef.current = false;
           } else if (info?.ok) {
             ttsStreamAvailableRef.current = true;
-            // Use the exact same Fish Audio voice & tone across BOTH English and Urdu!
+            // Use the exact same Fish Audio voice & calm tone across BOTH English and Urdu!
             ttsUrduFishAvailableRef.current = info.hasUrduFishVoice !== false;
             if (!ttsFallbackNotifiedRef.current) {
               ttsFallbackNotifiedRef.current = true;
@@ -1010,10 +1010,9 @@ export function BaristaVoiceAgent({
     }
   }, [flushPendingReveal, getSharedAudioElement, setVoiceLevel, startAudioLipSync, stopLipSync]);
 
-  // Enqueues a bilingual sentence using ONE unified Fish Audio voice & tone across BOTH English & Urdu:
+  // Enqueues a bilingual reply using ONE unified Fish Audio voice & calm monotonic tone across BOTH English & Urdu:
   // - Primary: `/api/tts/stream` (Fish Audio bilingual voice `2b123a520d8946839a339de6768508d9`) for BOTH
-  //   English and Urdu, with stability-tuned Urdu phonetics & generation params so Hasan keeps the exact
-  //   same signature tone in both languages.
+  //   English and Urdu so pitch/tone stays smooth and consistent across languages.
   // - Failover: `/api/tts` (Fish Audio Node stream -> Edge Neural -> Google TTS), then browser speech.
   const enqueueSpeechChunk = useCallback((sentence, sessionId, afterAction = 'idle', langHint = '') => {
     const isUrdu = isUrduSpeechText(sentence, langHint);
@@ -1317,9 +1316,8 @@ export function BaristaVoiceAgent({
               try {
                 const parsedEvt = JSON.parse(dataStr);
                 if (evName === 'speech_chunk' && parsedEvt?.sentence) {
-                  // Start bilingual TTS immediately on Sentence 1 while LLM finishes ui_cards!
-                  streamedSentenceCount += 1;
-                  enqueueSpeechChunk(parsedEvt.sentence, mySpeakSession, 'idle', parsedEvt.lang || '');
+                  // Do NOT fire separate per-sentence TTS requests — each independent request
+                  // re-samples prosody and causes audible tone shifts. Synthesize the full reply once on `final`.
                 } else if (evName === 'final') {
                   finalData = parsedEvt;
                 }

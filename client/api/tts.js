@@ -5,13 +5,11 @@ import { escapeXmlForSsml, refineUrduForFishAudio, refineUrduForTts } from '../l
 /**
  * Unified Bilingual Male Voice Endpoint for Hasan (Brew House AI Barista)
  *
- * Uses ONE identical Fish Audio voice & tone (`DEFAULT_FISH_VOICE_ID` / `FISH_AUDIO_VOICE_ID`)
- * across BOTH English AND Urdu (matching the pre-generated Fish Audio opening greeting) so Hasan
- * keeps his smooth, warm signature tone across languages:
+ * Uses ONE identical Fish Audio voice & calm monotonic tone (`DEFAULT_FISH_VOICE_ID` / `FISH_AUDIO_VOICE_ID`)
+ * across BOTH English AND Urdu so Hasan never shifts voice or accent between languages:
  *  - Primary (BOTH English & Urdu when `FISH_AUDIO_API_KEY` is configured):
- *    Fish Audio (`s3-pro` / `s2.1-pro-free` / `s2-pro`) using the single Hasan voice ID, with
- *    `refineUrduForFishAudio()` + stability-tuned Urdu params (`chunk_length: 200`, `normalize: false`,
- *    `temperature: 0.45`, `top_p: 0.75`) for smooth, un-tweaked Urdu pronunciation.
+ *    Fish Audio (`s3-pro` -> `s3-pro-free` -> `s2-pro` -> `s2.1-pro-free`) using the single Hasan voice ID,
+ *    with `refineUrduForFishAudio()` for Urdu and clean Latin-script greetings in English.
  *  - Reliable failover when Fish Audio is unavailable:
  *    - Urdu: `ur-PK-AsadNeural` (`refineUrduForTts` with aerab) -> `ur-IN-SalmanNeural` -> `en-US-BrianMultilingualNeural` -> Google `tl=ur`
  *    - English: `en-US-BrianMultilingualNeural` -> `en-US-GuyNeural` -> Google `tl=en`
@@ -56,11 +54,14 @@ export function sanitizeForTts(raw, isUrdu = false) {
     .replace(/&/g, ' and ')
     .replace(/[—–·•]/g, ', ')
     .replace(/\s+-\s+/g, ', ')
-    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
-    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
-    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'السلام عليكم')
-    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'السلام عليكم')
-    .replace(/\balhamdulillah\b/gi, 'الحمد لله')
+    // Keep English greetings in Latin script so Fish Audio never shifts register mid-sentence!
+    .replace(/السلامُ?\s*عل[یي]کم/g, 'Assalam-o-Alaikum')
+    .replace(/وعل[یي]کمُ?\s*السلام/g, 'Wa-Alaikum-Assalam')
+    .replace(/الحمدُ?\s*لل[ہه]|الحمدللہ/g, 'Alhamdulillah')
+    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa-Alaikum-Assalam')
+    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa-Alaikum-Assalam')
+    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'Assalam-o-Alaikum')
+    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'Assalam-o-Alaikum')
     .replace(/,\s*,+/g, ', ')
     .replace(/\s+,/g, ',')
     .replace(/\s+/g, ' ')
@@ -80,6 +81,7 @@ async function openFishAudioStream(text, apiKey, voiceId, isUrdu = false) {
   );
 
   for (const model of modelsToTry) {
+    const isFreeTier = String(model || '').endsWith('-free');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9000);
     try {
@@ -91,14 +93,20 @@ async function openFishAudioStream(text, apiKey, voiceId, isUrdu = false) {
             format: 'mp3',
             mp3_bitrate: 64,
             normalize: true,
-            latency: 'balanced',
+            latency: isFreeTier ? 'balanced' : 'low',
           }
         : {
             text,
             reference_id: voiceId,
             format: 'mp3',
             mp3_bitrate: 64,
-            chunk_length: isUrdu ? 200 : 120,
+            chunk_length: 200,
+            temperature: 0.25,
+            top_p: 0.5,
+            prosody: {
+              speed: 1.0,
+              volume: 0,
+            },
             normalize: !isUrdu,
             latency: 'balanced',
           };
@@ -242,6 +250,7 @@ export default async function handler(req, res) {
       primaryVoice: fishKey ? `fish-audio-${preferredModel}` : EDGE_EN_PRIMARY,
       hasFishKey: Boolean(fishKey),
       hasUrduFishVoice: Boolean(fishKey),
+      monotonicProsody: true,
       urduEngine: fishKey ? `fish-audio-${preferredModel}-ur` : `ms-${EDGE_URDU_VOICE}`,
       voiceId: fishEnVoiceId,
       edgeVoices: {

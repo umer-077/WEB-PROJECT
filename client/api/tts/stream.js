@@ -4,12 +4,11 @@ import { refineUrduForFishAudio } from '../../lib/urduPhonetics.js';
  * True Zero-Buffer Unified Fish Audio Edge Streaming Route: GET /api/tts/stream?text=...&lang=...
  * - Runs on Vercel Edge Runtime (`export const config = { runtime: 'edge' }`)
  * - Streams `new Response(fishRes.body, ...)` directly to the browser with ZERO server-side buffering
- * - Uses ONE identical Fish Audio voice & tone (`DEFAULT_FISH_VOICE_ID` / `FISH_AUDIO_VOICE_ID`)
- *   across BOTH English AND Urdu so Hasan's voice never shifts character between languages.
- * - For Urdu: applies `refineUrduForFishAudio()` (Pakistani Urdu number-to-words, clean loanwords,
- *   standard unvocalized Nastaliq, native Urdu punctuation) plus stability-tuned generation params
- *   (`chunk_length: 200`, `normalize: false`, `temperature: 0.45`, `top_p: 0.75`, `latency: 'balanced'`)
- *   to eliminate tweaked/broken Urdu words while preserving the exact English Fish Audio tone.
+ * - Uses ONE consistent Hasan Fish Audio voice & calm monotonic tone (`DEFAULT_FISH_VOICE_ID` /
+ *   `FISH_AUDIO_VOICE_ID`) across BOTH English and Urdu (`s3-pro` -> `s3-pro-free` -> `s2-pro` ->
+ *   `s2.1-pro-free`) so Hasan's tone and accent never shift between languages.
+ * - Uses `refineUrduForFishAudio()` for Urdu (Pakistani Urdu number words, clean Nastaliq, `کیفے`)
+ *   while keeping English utterances cleanly in Latin script (no mid-sentence Arabic script switches).
  * - Handles Fish Audio `429` concurrency limits with 1 automatic 300ms backoff retry.
  */
 
@@ -54,11 +53,14 @@ export function sanitizeForFishAudioEdge(raw, isUrdu = false) {
     .replace(/&/g, ' and ')
     .replace(/[—–·•]/g, ', ')
     .replace(/\s+-\s+/g, ', ')
-    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
-    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'وعليكم السلام')
-    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'السلام عليكم')
-    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'السلام عليكم')
-    .replace(/\balhamdulillah\b/gi, 'الحمد لله')
+    // Keep English greetings in Latin script so Fish Audio never switches script/register mid-sentence!
+    .replace(/السلامُ?\s*عل[یي]کم/g, 'Assalam-o-Alaikum')
+    .replace(/وعل[یي]کمُ?\s*السلام/g, 'Wa-Alaikum-Assalam')
+    .replace(/الحمدُ?\s*لل[ہه]|الحمدللہ/g, 'Alhamdulillah')
+    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa-Alaikum-Assalam')
+    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa-Alaikum-Assalam')
+    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'Assalam-o-Alaikum')
+    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'Assalam-o-Alaikum')
     .replace(/,\s*,+/g, ', ')
     .replace(/\s+,/g, ',')
     .replace(/\s+/g, ' ')
@@ -86,7 +88,13 @@ export function buildFishBody(text, referenceId, model, isUrdu = false) {
     reference_id: referenceId,
     format: 'mp3',
     mp3_bitrate: 64,
-    chunk_length: isUrdu ? 200 : 120,
+    chunk_length: 200,
+    temperature: 0.25,
+    top_p: 0.5,
+    prosody: {
+      speed: 1.0,
+      volume: 0,
+    },
     normalize: !isUrdu,
     latency: 'balanced',
   };
@@ -141,6 +149,7 @@ export default async function handler(req) {
         unifiedVoice: true,
         hasFishKey: Boolean(apiKey),
         hasUrduFishVoice: Boolean(apiKey),
+        monotonicProsody: true,
         urduEngine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}-ur` : 'ms-ur-PK-AsadNeural',
         voiceId,
         engine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}` : 'edge-neural-fallback',
@@ -181,6 +190,7 @@ export default async function handler(req) {
     });
   }
 
+  // ONE consistent character voice across both English & Urdu (override only if FISH_URDU_VOICE_ID is explicitly set)
   const activeVoiceId = (isUrdu && urduVoiceId) ? urduVoiceId : voiceId;
   const modelsToTry = Array.from(
     new Set([cachedWorkingFishModel, envModel, 's3-pro', 's3-pro-free', 's2-pro', 's2.1-pro-free'].filter(Boolean))
