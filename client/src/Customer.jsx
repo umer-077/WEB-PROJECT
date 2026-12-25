@@ -1485,7 +1485,7 @@ function MenuPage() {
               ? { title: 'Morning Rituals', sub: 'Fresh pulls & warm bakes for the morning rush', names: ['Flat White', 'Espresso', 'Butter Croissant'] }
               : hour < 17
                 ? { title: 'Afternoon Cool-Down', sub: 'Chilled espresso favourites for warm Lahore afternoons', names: ['Iced Latte', 'Pistachio Latte', 'Salted Caramel Latte'] }
-                : { title: 'Evening Favourites', sub: 'Rich pours & warm kitchen bowls after sunset', names: ['Vienna Coffee', 'Irish Coffee', 'Spicy Miso Ramen'] };
+                : { title: 'Evening Favourites', sub: 'Rich pours & warm bakes after sunset', names: ['Vienna Coffee', 'Irish Coffee', 'Chocolate Fudge Brownie'] };
             const picked = slot.names
               .map((n) => (menu.items || []).find((it) => it.name.toLowerCase() === n.toLowerCase()))
               .filter((it) => it && it.available !== false && it.isAvailable !== false && it.inStock !== false);
