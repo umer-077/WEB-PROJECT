@@ -636,6 +636,30 @@ export function Barista3DCanvas({
     let hasRealJawMorph = false;
     let hasRealEyeBlink = false;
 
+    const disposeObjectTree = (root) => {
+      if (!root) return;
+      root.traverse((obj) => {
+        if (obj.geometry?.dispose) obj.geometry.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+        mats.forEach((mat) => {
+          ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap'].forEach((k) => {
+            if (mat?.[k]?.dispose) mat[k].dispose();
+          });
+          if (mat?.dispose) mat.dispose();
+        });
+      });
+    };
+
+    const onContextLost = (e) => {
+      e.preventDefault();
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      activateFallback();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+
     const dracoLoader = new DRACOLoader();
     dracoLoader.setDecoderPath('/draco/');
     const loader = new GLTFLoader();
@@ -643,7 +667,10 @@ export function Barista3DCanvas({
     loader.load(
       MODEL_URL,
       (gltf) => {
-        if (disposed) return;
+        if (disposed) {
+          disposeObjectTree(gltf?.scene);
+          return;
+        }
         const model = gltf.scene;
 
         const maxAniso = renderer.capabilities.getMaxAnisotropy?.() || 8;
@@ -926,7 +953,7 @@ export function Barista3DCanvas({
       lastX = e.clientX;
       lastY = e.clientY;
       if (releaseTimer) { window.clearTimeout(releaseTimer); releaseTimer = null; }
-      dom.setPointerCapture?.(e.pointerId);
+      try { dom.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
     };
 
     const onPointerMoveCanvas = (e) => {
@@ -1767,6 +1794,7 @@ export function Barista3DCanvas({
       if (releaseTimer) window.clearTimeout(releaseTimer);
       ro?.disconnect();
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      dom.removeEventListener('webglcontextlost', onContextLost, false);
       dom.removeEventListener('pointerdown', onPointerDown);
       dom.removeEventListener('pointermove', onPointerMoveCanvas);
       dom.removeEventListener('pointerup', onPointerUp);
@@ -1774,6 +1802,9 @@ export function Barista3DCanvas({
       window.removeEventListener('pointermove', onGlobalPointerMove);
       document.removeEventListener('mouseleave', onMouseLeaveDoc);
       if (mixer) mixer.stopAllAction();
+      disposeObjectTree(loadedModel);
+      shadowDisc.geometry.dispose();
+      shadowDisc.material.dispose();
       dracoLoader.dispose();
       envRT.dispose();
       pmrem.dispose();
