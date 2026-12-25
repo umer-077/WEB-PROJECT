@@ -7,6 +7,11 @@ import {
   normalizeOrderStatus,
   stageToCustomerStatus,
 } from '../lib/posReducer.js';
+import {
+  isPostgresConfigured,
+  mutatePostgresState,
+  readPostgresState,
+} from '../lib/postgresStore.js';
 import { getStaffFromRequest } from '../lib/staffAuth.js';
 
 const BLOB_PATH = 'brew-house/pos-live-state-v5.json';
@@ -138,6 +143,12 @@ function normalizeStrongEtag(rawEtag) {
 }
 
 async function readCloudStateWithMeta({ throwOnTransientError = false } = {}) {
+  if (isPostgresConfigured()) {
+    const pgResult = await readPostgresState();
+    memoryState = pgResult.state;
+    return { state: pgResult.state, etag: null, storage: pgResult.storage };
+  }
+
   if (!hasBlobCredentials()) {
     if (!memoryState) memoryState = buildCleanSlateState();
     return { state: memoryState, etag: null, storage: 'memory' };
@@ -227,6 +238,26 @@ function delayMs(ms) {
 }
 
 async function applyAtomicCloudMutation(action, payload) {
+  if (isPostgresConfigured()) {
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        const pgResult = await mutatePostgresState(action, payload);
+        memoryState = pgResult.state;
+        return { state: pgResult.state, storage: pgResult.storage };
+      } catch (err) {
+        if (err?.code === 'CONFLICT' && attempt < maxAttempts) {
+          await delayMs(25 + Math.floor(Math.random() * 55));
+          continue;
+        }
+        throw err;
+      }
+    }
+    const err = new Error('Failed to persist POS update after concurrent database retries.');
+    err.status = 409;
+    throw err;
+  }
+
   return enqueueMutation(async () => {
     const maxAttempts = 4;
     let prevEtag = null;
