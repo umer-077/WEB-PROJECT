@@ -116,7 +116,7 @@ export function buildElevenLabsBody(text, modelId) {
 }
 
 async function fetchElevenLabsStreamWithRetry(text, apiKey, voiceId, modelId, signal) {
-  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128&optimize_streaming_latency=3`;
+  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`;
   const doCall = () =>
     fetch(endpoint, {
       method: 'POST',
@@ -163,7 +163,7 @@ export default async function handler(req) {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Expose-Headers': 'X-Voice-Engine, X-Voice-Lang',
+    'Access-Control-Expose-Headers': 'X-Voice-Engine, X-Voice-Lang, X-ElevenLabs-Fallback',
   };
 
   if (req.method === 'OPTIONS') {
@@ -250,6 +250,8 @@ export default async function handler(req) {
     ? 'public, s-maxage=86400, stale-while-revalidate=604800'
     : 'no-store';
 
+  let elevenFallbackReason = '';
+
   // 1. Primary: ElevenLabs zero-buffer streaming (~300–500ms TTFB, native-grade Urdu + identical English voice)
   if (elevenKey) {
     const activeElevenVoice = isUrdu ? elevenUrduVoiceId : elevenVoiceId;
@@ -273,14 +275,21 @@ export default async function handler(req) {
             },
           });
         }
-        // Stop retrying ElevenLabs models if quota/auth failed (401/402/429) and fall through to Fish Audio
-        if (elRes.status === 401 || elRes.status === 402 || elRes.status === 429) {
+        let errCode = '';
+        try {
+          const errJson = await elRes.json();
+          errCode = String(errJson?.detail?.status || errJson?.detail?.code || errJson?.error || '').slice(0, 64);
+        } catch { /* ignore */ }
+        elevenFallbackReason = `${elRes.status}${errCode ? `:${errCode}` : ''}`;
+        // Stop retrying ElevenLabs models if quota/auth/tier blocked (401/402/403/429) and fall through to Fish Audio
+        if (elRes.status === 401 || elRes.status === 402 || elRes.status === 403 || elRes.status === 429) {
           break;
         }
       } catch {
         if (req.signal?.aborted) {
           return new Response(null, { status: 499 });
         }
+        elevenFallbackReason = 'network_error';
       }
     }
   }
@@ -306,6 +315,7 @@ export default async function handler(req) {
               'X-Accel-Buffering': 'no',
               'X-Voice-Engine': `fish-audio-${model}${isUrdu ? '-ur' : ''}`,
               'X-Voice-Lang': isUrdu ? 'ur-PK' : 'en-US',
+              ...(elevenFallbackReason ? { 'X-ElevenLabs-Fallback': elevenFallbackReason } : {}),
             },
           });
         }
