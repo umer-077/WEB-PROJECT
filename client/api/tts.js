@@ -18,8 +18,8 @@ import { escapeXmlForSsml, refineUrduForFishAudio, refineUrduForTts } from '../l
 const EDGE_URDU_VOICE = 'ur-PK-AsadNeural';
 const EDGE_EN_PRIMARY = 'en-US-BrianMultilingualNeural';
 const EDGE_PROSODY = { rate: '-4%', pitch: 'default' };
-const DEFAULT_ELEVENLABS_VOICE_ID = 'nPczCjzI2devNBz1zQrb';
-const DEFAULT_ELEVENLABS_MODEL_ID = 'eleven_flash_v2_5';
+const DEFAULT_ELEVENLABS_VOICE_ID = 'iP95p4xoKVk53GoZ742B';
+const DEFAULT_ELEVENLABS_MODEL_ID = 'eleven_multilingual_v2';
 const DEFAULT_FISH_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const DEFAULT_FISH_URDU_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 let cachedWorkingFishModel = null;
@@ -81,7 +81,7 @@ export function sanitizeForFishAudio(raw, isUrdu = false) {
 
 async function openElevenLabsStream(text, apiKey, voiceId, isUrdu = false) {
   const modelsToTry = Array.from(
-    new Set([cachedWorkingElevenModel, process.env.ELEVENLABS_MODEL_ID, 'eleven_flash_v2_5', 'eleven_multilingual_v2'].filter(Boolean))
+    new Set([cachedWorkingElevenModel, process.env.ELEVENLABS_MODEL_ID, 'eleven_multilingual_v2', 'eleven_flash_v2_5'].filter(Boolean))
   );
   const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`;
 
@@ -100,9 +100,9 @@ async function openElevenLabsStream(text, apiKey, voiceId, isUrdu = false) {
           text,
           model_id: modelId,
           voice_settings: {
-            stability: 0.65,
+            stability: 0.45,
             similarity_boost: 0.78,
-            style: 0.0,
+            style: 0.15,
             use_speaker_boost: true,
           },
         }),

@@ -16,8 +16,8 @@ export const config = {
   runtime: 'edge',
 };
 
-const DEFAULT_ELEVENLABS_VOICE_ID = 'nPczCjzI2devNBz1zQrb'; // Brian — calm, warm premade male voice (works on all free & paid plans)
-const DEFAULT_ELEVENLABS_MODEL_ID = 'eleven_flash_v2_5';
+const DEFAULT_ELEVENLABS_VOICE_ID = 'iP95p4xoKVk53GoZ742B'; // Chris — charming, natural down-to-earth conversational male
+const DEFAULT_ELEVENLABS_MODEL_ID = 'eleven_multilingual_v2';
 const DEFAULT_FISH_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const DEFAULT_FISH_URDU_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const URDU_CHAR_RE = /[\u0600-\u06FF]/g;
@@ -107,9 +107,9 @@ export function buildElevenLabsBody(text, modelId) {
     text,
     model_id: modelId,
     voice_settings: {
-      stability: 0.65,
+      stability: 0.45,
       similarity_boost: 0.78,
-      style: 0.0,
+      style: 0.15,
       use_speaker_boost: true,
     },
   };
@@ -256,7 +256,7 @@ export default async function handler(req) {
   if (elevenKey) {
     const activeElevenVoice = isUrdu ? elevenUrduVoiceId : elevenVoiceId;
     const elevenModels = Array.from(
-      new Set([cachedWorkingElevenModel, explicitElevenModel, 'eleven_flash_v2_5', 'eleven_multilingual_v2'].filter(Boolean))
+      new Set([cachedWorkingElevenModel, explicitElevenModel, 'eleven_multilingual_v2', 'eleven_flash_v2_5'].filter(Boolean))
     );
     for (const modelId of elevenModels) {
       try {
