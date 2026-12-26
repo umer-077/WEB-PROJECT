@@ -18,9 +18,12 @@ import { escapeXmlForSsml, refineUrduForFishAudio, refineUrduForTts } from '../l
 const EDGE_URDU_VOICE = 'ur-PK-AsadNeural';
 const EDGE_EN_PRIMARY = 'en-US-BrianMultilingualNeural';
 const EDGE_PROSODY = { rate: '-4%', pitch: 'default' };
+const DEFAULT_ELEVENLABS_VOICE_ID = 'nPczCjzI2devNBz1zQrb';
+const DEFAULT_ELEVENLABS_MODEL_ID = 'eleven_flash_v2_5';
 const DEFAULT_FISH_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const DEFAULT_FISH_URDU_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 let cachedWorkingFishModel = null;
+let cachedWorkingElevenModel = null;
 
 const URDU_CHAR_RE = /[\u0600-\u06FF]/g;
 
@@ -74,6 +77,51 @@ export function sanitizeForFishAudio(raw, isUrdu = false) {
     return refineUrduForFishAudio(raw);
   }
   return sanitizeForTts(raw, false);
+}
+
+async function openElevenLabsStream(text, apiKey, voiceId, isUrdu = false) {
+  const modelsToTry = Array.from(
+    new Set([cachedWorkingElevenModel, process.env.ELEVENLABS_MODEL_ID, 'eleven_flash_v2_5', 'eleven_multilingual_v2'].filter(Boolean))
+  );
+  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128&optimize_streaming_latency=3`;
+
+  for (const modelId of modelsToTry) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+    try {
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'xi-api-key': apiKey,
+          Accept: 'audio/mpeg',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          text,
+          model_id: modelId,
+          voice_settings: {
+            stability: 0.65,
+            similarity_boost: 0.78,
+            style: 0.0,
+            use_speaker_boost: true,
+          },
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+
+      if (resp.ok && resp.body) {
+        cachedWorkingElevenModel = modelId;
+        return { body: resp.body, engine: `elevenlabs-${modelId}${isUrdu ? '-ur' : ''}` };
+      }
+      if (resp.status === 401 || resp.status === 402 || resp.status === 429) {
+        return null;
+      }
+    } catch {
+      clearTimeout(timer);
+    }
+  }
+  return null;
 }
 
 async function openFishAudioStream(text, apiKey, voiceId, isUrdu = false) {
@@ -235,30 +283,43 @@ export default async function handler(req, res) {
     }
   }
 
-  const fishKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY;
+  const elevenKey = process.env.ELEVENLABS_API_KEY || process.env.XI_API_KEY || '';
+  const elevenVoiceId = process.env.ELEVENLABS_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID;
+  const elevenUrduVoiceId = process.env.ELEVENLABS_URDU_VOICE_ID || elevenVoiceId;
+  const preferredElevenModel = cachedWorkingElevenModel || process.env.ELEVENLABS_MODEL_ID || DEFAULT_ELEVENLABS_MODEL_ID;
+
+  const fishKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY || '';
   const fishEnVoiceId = process.env.FISH_AUDIO_VOICE_ID || process.env.FISH_VOICE_ID || DEFAULT_FISH_VOICE_ID;
   const fishUrduVoiceId = process.env.FISH_URDU_VOICE_ID || process.env.FISH_AUDIO_URDU_VOICE_ID || DEFAULT_FISH_URDU_VOICE_ID;
   const preferredModel = cachedWorkingFishModel || process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro-free';
   const warm = req.method === 'GET' ? req.query?.warm : parsedBody?.warm;
 
   if (warm === '1' || warm === 'true') {
+    const provider = elevenKey ? 'elevenlabs' : (fishKey ? 'fish-audio' : 'edge-neural');
+    const primaryEngine = elevenKey
+      ? `elevenlabs-${preferredElevenModel}`
+      : (fishKey ? `fish-audio-${preferredModel}` : `ms-${EDGE_EN_PRIMARY}`);
     return res.status(200).json({
       ok: true,
       warm: true,
       unifiedVoice: true,
-      useUnifiedNodeTts: !fishKey,
-      primaryVoice: fishKey ? `fish-audio-${preferredModel}` : EDGE_EN_PRIMARY,
-      hasFishKey: Boolean(fishKey),
-      hasUrduFishVoice: Boolean(fishKey),
+      provider,
+      useUnifiedNodeTts: !(elevenKey || fishKey),
+      primaryVoice: primaryEngine,
+      hasElevenLabsKey: Boolean(elevenKey),
+      hasFishKey: Boolean(elevenKey || fishKey),
+      hasUrduFishVoice: Boolean(elevenKey || fishKey),
       monotonicProsody: true,
-      urduEngine: fishKey ? `fish-audio-${preferredModel}-ur` : `ms-${EDGE_URDU_VOICE}`,
-      voiceId: fishEnVoiceId,
-      urduVoiceId: fishUrduVoiceId,
+      urduEngine: elevenKey
+        ? `elevenlabs-${preferredElevenModel}-ur`
+        : (fishKey ? `fish-audio-${preferredModel}-ur` : `ms-${EDGE_URDU_VOICE}`),
+      voiceId: elevenKey ? elevenVoiceId : fishEnVoiceId,
+      urduVoiceId: elevenKey ? elevenUrduVoiceId : fishUrduVoiceId,
       edgeVoices: {
         ur: EDGE_URDU_VOICE,
         en: EDGE_EN_PRIMARY,
       },
-      engine: fishKey ? `fish-audio-${preferredModel}` : `ms-${EDGE_EN_PRIMARY}`,
+      engine: primaryEngine,
     });
   }
 
@@ -279,7 +340,37 @@ export default async function handler(req, res) {
 
   const voiceLangHeader = isUrdu ? 'ur-PK' : 'en-US';
 
-  // Primary for BOTH English & Urdu: ONE identical Fish Audio voice & tone!
+  // 1. Primary: ElevenLabs bilingual stream (native Urdu + identical English voice)
+  if (elevenKey) {
+    const activeElevenVoice = isUrdu ? elevenUrduVoiceId : elevenVoiceId;
+    const elStream = await openElevenLabsStream(fishPrepared, elevenKey, activeElevenVoice, isUrdu);
+    if (elStream) {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.setHeader('X-Voice-Engine', elStream.engine);
+      res.setHeader('X-Voice-Lang', voiceLangHeader);
+      res.flushHeaders?.();
+      try {
+        await new Promise((resolve) => {
+          const nodeStream = Readable.fromWeb(elStream.body);
+          nodeStream.on('error', () => {
+            if (!res.writableEnded) res.end();
+            resolve();
+          });
+          res.on('finish', resolve);
+          res.on('close', resolve);
+          nodeStream.pipe(res);
+        });
+        return;
+      } catch {
+        if (res.headersSent) return res.end();
+      }
+    }
+  }
+
+  // 2. Fallback: Fish Audio stream (if ElevenLabs is unconfigured or quota exhausted)
   if (fishKey) {
     const activeFishVoiceId = (isUrdu && fishUrduVoiceId) ? fishUrduVoiceId : fishEnVoiceId;
     const fishStream = await openFishAudioStream(fishPrepared, fishKey, activeFishVoiceId, isUrdu);

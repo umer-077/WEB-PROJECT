@@ -565,6 +565,7 @@ export function BaristaVoiceAgent({
   const isStaticPagesHost = typeof window !== 'undefined' && /\.github\.io$/i.test(window.location.hostname || '');
   const ttsStreamAvailableRef = useRef(!isStaticPagesHost);
   const ttsUrduFishAvailableRef = useRef(!isStaticPagesHost);
+  const ttsProviderTagRef = useRef('v1');
   const nodeTtsAvailableRef = useRef(!isStaticPagesHost);
   const useUnifiedNodeTtsRef = useRef(false);
   const ttsFallbackNotifiedRef = useRef(false);
@@ -707,17 +708,19 @@ export function BaristaVoiceAgent({
             ttsUrduFishAvailableRef.current = false;
           } else if (info.ok) {
             ttsStreamAvailableRef.current = true;
-            // Use the exact same Fish Audio voice & calm tone across BOTH English and Urdu!
+            // Use the exact same neural voice across BOTH English and Urdu (ElevenLabs primary -> Fish Audio fallback)
             ttsUrduFishAvailableRef.current = info.hasUrduFishVoice !== false;
+            const pTag = `${info.provider || 'tts'}-${String(info.voiceId || 'default').slice(0, 6)}`;
+            ttsProviderTagRef.current = pTag;
             if (!ttsFallbackNotifiedRef.current) {
               ttsFallbackNotifiedRef.current = true;
-              console.info(`[Hasan Voice] Unified Fish Audio tone active (${info.engine || 'fish-audio'}) across English & Urdu.`);
+              console.info(`[Hasan Voice] Unified bilingual voice active (${info.engine || 'neural'}) across English & Urdu.`);
             }
             // Background-warm the opening greeting audio into Vercel Edge CDN + browser HTTP cache
             // while Hasan performs his sky-drop animation so opening chat plays in <150ms!
             const cleanGreet = sanitizeForSpeech(GREETING_LINE, false);
             if (cleanGreet) {
-              fetch(`/api/tts/stream?text=${encodeURIComponent(cleanGreet)}&lang=en-US&v=en-99b678`).catch(() => {});
+              fetch(`/api/tts/stream?text=${encodeURIComponent(cleanGreet)}&lang=en-US&v=${encodeURIComponent(pTag)}`).catch(() => {});
             }
           }
         })
@@ -973,7 +976,7 @@ export function BaristaVoiceAgent({
         }
         if (isStatic && fallbackText) {
           const liveUrl = ttsStreamAvailableRef.current
-            ? `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&lang=en-US&v=99b678`
+            ? `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&lang=en-US&v=${encodeURIComponent(ttsProviderTagRef.current)}`
             : (nodeTtsAvailableRef.current ? `/api/tts?text=${encodeURIComponent(fallbackText)}&lang=en-US` : '');
           if (liveUrl) {
             audioQueueRef.current.unshift({ src: liveUrl, fallbackUrl: '', fallbackText, isStatic: false, isUrdu: false });
@@ -1018,8 +1021,8 @@ export function BaristaVoiceAgent({
     if (speakSessionRef.current !== sessionId) return;
 
     const langParam = isUrdu ? 'ur-PK' : 'en-US';
-    const voiceTag = isUrdu ? 'ur-99b678' : 'en-99b678';
-    const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=${voiceTag}`;
+    const voiceTag = `${isUrdu ? 'ur' : 'en'}-${ttsProviderTagRef.current}`;
+    const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=${encodeURIComponent(voiceTag)}`;
     const nodeUrl = nodeTtsAvailableRef.current
       ? `/api/tts?text=${encodeURIComponent(clean)}&lang=${langParam}`
       : '';
@@ -1049,7 +1052,7 @@ export function BaristaVoiceAgent({
     const sessionId = speakSessionRef.current;
     const cleanGreeting = sanitizeForSpeech(GREETING_LINE, false);
     if (ttsStreamAvailableRef.current) {
-      const greetingFishUrl = `/api/tts/stream?text=${encodeURIComponent(cleanGreeting)}&lang=en-US&v=en-99b678`;
+      const greetingFishUrl = `/api/tts/stream?text=${encodeURIComponent(cleanGreeting)}&lang=en-US&v=${encodeURIComponent(ttsProviderTagRef.current)}`;
       audioQueueRef.current.push({
         src: greetingFishUrl,
         fallbackUrl: HASAN_GREETING_AUDIO_URL,
