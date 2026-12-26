@@ -71,17 +71,15 @@ export function sanitizeForFishAudioEdge(raw, isUrdu = false) {
 export function buildFishBody(text, referenceId, model, isUrdu = false) {
   const m = String(model || '');
   const isS3 = m.startsWith('s3-');
-  const isFreeTier = m.endsWith('-free');
   if (isS3) {
-    // S3-Pro / S3-Pro-Free manages chunking & sampling internally; sending identical clean
-    // parameters for BOTH English and Urdu keeps the exact same voice timbre & steady tone.
+    // Request Fish Audio's lowest TTFA (`latency: 'low'`) with identical clean settings across EN & UR
     return {
       text,
       reference_id: referenceId,
       format: 'mp3',
       mp3_bitrate: 64,
       normalize: true,
-      latency: isFreeTier ? 'balanced' : 'low',
+      latency: 'low',
     };
   }
   return {
@@ -89,7 +87,7 @@ export function buildFishBody(text, referenceId, model, isUrdu = false) {
     reference_id: referenceId,
     format: 'mp3',
     mp3_bitrate: 64,
-    chunk_length: 200,
+    chunk_length: 120,
     temperature: 0.25,
     top_p: 0.5,
     prosody: {
@@ -97,7 +95,7 @@ export function buildFishBody(text, referenceId, model, isUrdu = false) {
       volume: 0,
     },
     normalize: !isUrdu,
-    latency: 'balanced',
+    latency: 'low',
   };
 }
 
@@ -138,7 +136,8 @@ export default async function handler(req) {
   const apiKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY;
   const voiceId = process.env.FISH_AUDIO_VOICE_ID || process.env.FISH_VOICE_ID || DEFAULT_FISH_VOICE_ID;
   const urduVoiceId = process.env.FISH_URDU_VOICE_ID || process.env.FISH_AUDIO_URDU_VOICE_ID || DEFAULT_FISH_URDU_VOICE_ID;
-  const envModel = process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro';
+  const explicitEnvModel = process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || '';
+  const defaultModel = explicitEnvModel || 's3-pro-free';
 
   if (url.searchParams.get('warm') === '1' || url.searchParams.get('warm') === 'true') {
     return new Response(
@@ -151,10 +150,10 @@ export default async function handler(req) {
         hasFishKey: Boolean(apiKey),
         hasUrduFishVoice: Boolean(apiKey),
         monotonicProsody: true,
-        urduEngine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}-ur` : 'ms-ur-PK-AsadNeural',
+        urduEngine: apiKey ? `fish-audio-${cachedWorkingFishModel || defaultModel}-ur` : 'ms-ur-PK-AsadNeural',
         voiceId,
         urduVoiceId,
-        engine: apiKey ? `fish-audio-${cachedWorkingFishModel || envModel}` : 'edge-neural-fallback',
+        engine: apiKey ? `fish-audio-${cachedWorkingFishModel || defaultModel}` : 'edge-neural-fallback',
       }),
       {
         status: 200,
@@ -192,10 +191,10 @@ export default async function handler(req) {
     });
   }
 
-  // ONE consistent character voice across both English & Urdu (override only if FISH_URDU_VOICE_ID is explicitly set)
+  // Try s3-pro-free FIRST (unless FISH_MODEL is explicitly overridden) to avoid wasting 1.2s+ on a paid 402 rejection!
   const activeVoiceId = (isUrdu && urduVoiceId) ? urduVoiceId : voiceId;
   const modelsToTry = Array.from(
-    new Set([cachedWorkingFishModel, envModel, 's3-pro', 's3-pro-free', 's2-pro', 's2.1-pro-free'].filter(Boolean))
+    new Set([cachedWorkingFishModel, explicitEnvModel, 's3-pro-free', 's3-pro', 's2-pro', 's2.1-pro-free'].filter(Boolean))
   );
 
   for (const model of modelsToTry) {
@@ -203,7 +202,7 @@ export default async function handler(req) {
       const fishRes = await fetchFishStreamWithRetry(prepared, apiKey, activeVoiceId, model, req.signal, isUrdu);
       if (fishRes.ok && fishRes.body) {
         cachedWorkingFishModel = model;
-        const cacheHeader = prepared.length <= 180
+        const cacheHeader = prepared.length <= 260
           ? 'public, s-maxage=86400, stale-while-revalidate=604800'
           : 'no-store';
         return new Response(fishRes.body, {

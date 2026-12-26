@@ -78,11 +78,10 @@ export function sanitizeForFishAudio(raw, isUrdu = false) {
 
 async function openFishAudioStream(text, apiKey, voiceId, isUrdu = false) {
   const modelsToTry = Array.from(
-    new Set([cachedWorkingFishModel, process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL, 's3-pro', 's3-pro-free', 's2-pro', 's2.1-pro-free'].filter(Boolean))
+    new Set([cachedWorkingFishModel, process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL, 's3-pro-free', 's3-pro', 's2-pro', 's2.1-pro-free'].filter(Boolean))
   );
 
   for (const model of modelsToTry) {
-    const isFreeTier = String(model || '').endsWith('-free');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9000);
     try {
@@ -94,14 +93,14 @@ async function openFishAudioStream(text, apiKey, voiceId, isUrdu = false) {
             format: 'mp3',
             mp3_bitrate: 64,
             normalize: true,
-            latency: isFreeTier ? 'balanced' : 'low',
+            latency: 'low',
           }
         : {
             text,
             reference_id: voiceId,
             format: 'mp3',
             mp3_bitrate: 64,
-            chunk_length: 200,
+            chunk_length: 120,
             temperature: 0.25,
             top_p: 0.5,
             prosody: {
@@ -109,7 +108,7 @@ async function openFishAudioStream(text, apiKey, voiceId, isUrdu = false) {
               volume: 0,
             },
             normalize: !isUrdu,
-            latency: 'balanced',
+            latency: 'low',
           };
 
       const resp = await fetch('https://api.fish.audio/v1/tts', {
@@ -239,7 +238,7 @@ export default async function handler(req, res) {
   const fishKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY;
   const fishEnVoiceId = process.env.FISH_AUDIO_VOICE_ID || process.env.FISH_VOICE_ID || DEFAULT_FISH_VOICE_ID;
   const fishUrduVoiceId = process.env.FISH_URDU_VOICE_ID || process.env.FISH_AUDIO_URDU_VOICE_ID || DEFAULT_FISH_URDU_VOICE_ID;
-  const preferredModel = cachedWorkingFishModel || process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro';
+  const preferredModel = cachedWorkingFishModel || process.env.FISH_MODEL || process.env.FISH_AUDIO_MODEL || 's3-pro-free';
   const warm = req.method === 'GET' ? req.query?.warm : parsedBody?.warm;
 
   if (warm === '1' || warm === 'true') {

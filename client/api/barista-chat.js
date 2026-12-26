@@ -231,6 +231,55 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceL
     };
   }
 
+  // 2b. Fast Small-Talk Cache (how are you / aur sunao / who are you / thanks -> ~5ms + CDN-cached voice!)
+  if (/^(how are you|how r u|whats up|what is up|how is it going|aur sunao|kya haal hai|kya haal chaal hai|kya halchal hai|kaise ho|kese ho|aap kaise hain|کیسے ہو|آپ کیسے ہیں|کیا حال ہے|کیا حال چال ہے|اور سناؤ|اور سناؤ کیا حال چال ہے)$/.test(key)) {
+    return {
+      intent: 'small_talk',
+      show_barista_pick: false,
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'الحمدللہ بالکل ٹھیک ہوں، آپ سنائیں؟ آج کیفے میں بڑی اچھی رونق ہے، کافی یا چائے لیں گے؟'
+        : 'Doing great, thanks for asking! What can I pour for you today — coffee, chai, or a bite?',
+      ui_cards: [],
+      pairing: null,
+      addToCart: null,
+      action: 'none',
+      skip_tts: false,
+    };
+  }
+
+  if (/^(who are you|what is your name|whats your name|aap ka naam kya hai|tumhara naam kya hai|آپ کا نام کیا ہے|تمہارا نام کیا ہے|آپ کون ہیں)$/.test(key)) {
+    return {
+      intent: 'small_talk',
+      show_barista_pick: false,
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'میرا نام حسن ہے، میں بریو ہاؤس کیفے کا بارسٹا ہوں۔ بتائیے آج کیا لینا پسند کریں گے؟'
+        : 'I am Hasan, head barista here at Brew House Cafe. What are you in the mood for today?',
+      ui_cards: [],
+      pairing: null,
+      addToCart: null,
+      action: 'none',
+      skip_tts: false,
+    };
+  }
+
+  if (/^(thanks|thank you|thx|shukriya|shukria|jazakallah|شکریہ|جزاک اللہ)$/.test(key)) {
+    return {
+      intent: 'small_talk',
+      show_barista_pick: false,
+      replyLang,
+      spoken_reply: isUrdu
+        ? 'کوئی بات نہیں، خوشی ہوئی! کچھ اور چاہیے ہو تو ضرور بتائیے گا۔'
+        : 'Always a pleasure! Just tap me anytime if you need another coffee or bite.',
+      ui_cards: [],
+      pairing: null,
+      addToCart: null,
+      action: 'none',
+      skip_tts: false,
+    };
+  }
+
   const spokenPrice = (card, fallback) => {
     const p = Math.round(Number(card?.price) || fallback || 0);
     if (p <= 0) return '';
@@ -807,7 +856,7 @@ function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCoun
     'You are Hasan, witty warm head barista at Brew House Cafe (MM Alam Rd, Lahore; open 8AM–11:30PM).',
     `Wi-Fi: "${wifiSsid}" / "${wifiPass}". Basket: ${basketCount} items (${basketTotal} PKR).`,
     langRules,
-    'LENGTH: spoken_reply MUST be 1–2 short, natural spoken sentences (~15–22 words max).',
+    'LENGTH: spoken_reply MUST be 1 crisp, natural spoken sentence (~10–15 words max) for fast voice playback.',
     abuseLine,
     menuBlock,
     'Return STRICT JSON ONLY with "spoken_reply" FIRST:',
@@ -1115,13 +1164,13 @@ export default async function handler(req, res) {
           apiKey: openaiKey,
           body: {
             model,
-            temperature: 0.72,
-            max_tokens: 185,
+            temperature: 0.7,
+            max_tokens: 145,
             response_format: { type: 'json_object' },
             messages,
           },
           onSentence,
-          singleChunk: replyLang === 'ur',
+          singleChunk: true,
         });
         if (rawContent) {
           const parsed = safeParseJson(rawContent);
@@ -1145,8 +1194,8 @@ export default async function handler(req, res) {
       for (const model of ['qwen/qwen3.8-27b', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b']) {
         const body = {
           model,
-          temperature: 0.72,
-          max_tokens: 185,
+          temperature: 0.7,
+          max_tokens: 145,
           response_format: { type: 'json_object' },
           messages,
         };
@@ -1158,7 +1207,7 @@ export default async function handler(req, res) {
           apiKey: groqKey,
           body,
           onSentence,
-          singleChunk: replyLang === 'ur',
+          singleChunk: true,
         });
         if (rawContent) {
           const parsed = safeParseJson(rawContent);
