@@ -83,7 +83,7 @@ async function openElevenLabsStream(text, apiKey, voiceId, isUrdu = false) {
   const modelsToTry = Array.from(
     new Set([cachedWorkingElevenModel, process.env.ELEVENLABS_MODEL_ID, 'eleven_flash_v2_5', 'eleven_multilingual_v2'].filter(Boolean))
   );
-  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128&optimize_streaming_latency=3`;
+  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`;
 
   for (const modelId of modelsToTry) {
     const controller = new AbortController();
