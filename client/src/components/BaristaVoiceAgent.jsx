@@ -7,6 +7,8 @@ import { GREETING_LINE, parseNaturalIntent, runBaristaBrain } from '../lib/baris
 import { Barista3DCanvas } from './Barista3DCanvas.jsx';
 
 const HASAN_GREETING_AUDIO_URL = '/audio/hasan-greeting.mp3?v=3';
+// Tiny 1-sample silent WAV used to unlock HTMLAudioElement inside user tap gestures on mobile Safari/Chrome
+const SILENT_UNLOCK_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 // Snappy 800ms silence debounce after latest speech transcript -> eliminates 2s+ dead mic pause!
 const SPEECH_PAUSE_COMMIT_MS = 800;
 
@@ -551,9 +553,7 @@ export function BaristaVoiceAgent({
   const walkTimersRef = useRef([]);
   const voiceLevelRef = useRef(0);
   const audioRef = useRef(null);
-  const audioCtxRef = useRef(null);
-  const analyserRef = useRef(null);
-  const sourceNodeRef = useRef(null);
+  const audioUnlockedRef = useRef(false);
   const lipRafRef = useRef(null);
   const audioQueueRef = useRef([]);
   const isPlayingAudioRef = useRef(false);
@@ -562,9 +562,10 @@ export function BaristaVoiceAgent({
   const pendingRevealTimerRef = useRef(null);
   const chatAbortRef = useRef(null);
   const ttsWarmedRef = useRef(false);
-  const ttsStreamAvailableRef = useRef(false);
-  const ttsUrduFishAvailableRef = useRef(false);
-  const nodeTtsAvailableRef = useRef(false);
+  const isStaticPagesHost = typeof window !== 'undefined' && /\.github\.io$/i.test(window.location.hostname || '');
+  const ttsStreamAvailableRef = useRef(!isStaticPagesHost);
+  const ttsUrduFishAvailableRef = useRef(!isStaticPagesHost);
+  const nodeTtsAvailableRef = useRef(!isStaticPagesHost);
   const useUnifiedNodeTtsRef = useRef(false);
   const ttsFallbackNotifiedRef = useRef(false);
   const llmAvailableRef = useRef(true);
@@ -691,12 +692,20 @@ export function BaristaVoiceAgent({
     if (!ttsWarmedRef.current) {
       ttsWarmedRef.current = true;
       fetch('/api/tts/stream?warm=1')
-        .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
-        .then((info) => {
-          if (info?.fallback || info?.hasFishKey === false) {
+        .then((r) => {
+          if (r.status === 404 || r.status === 405) {
             ttsStreamAvailableRef.current = false;
             ttsUrduFishAvailableRef.current = false;
-          } else if (info?.ok) {
+            return null;
+          }
+          return r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null;
+        })
+        .then((info) => {
+          if (!info) return;
+          if (info.fallback || info.hasFishKey === false) {
+            ttsStreamAvailableRef.current = false;
+            ttsUrduFishAvailableRef.current = false;
+          } else if (info.ok) {
             ttsStreamAvailableRef.current = true;
             // Use the exact same Fish Audio voice & calm tone across BOTH English and Urdu!
             ttsUrduFishAvailableRef.current = info.hasUrduFishVoice !== false;
@@ -706,9 +715,15 @@ export function BaristaVoiceAgent({
             }
           }
         })
-        .catch(() => { ttsStreamAvailableRef.current = false; });
+        .catch(() => {});
       fetch('/api/tts?warm=1')
-        .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
+        .then((r) => {
+          if (r.status === 404 || r.status === 405) {
+            nodeTtsAvailableRef.current = false;
+            return null;
+          }
+          return r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null;
+        })
         .then((info) => {
           if (info?.ok) {
             nodeTtsAvailableRef.current = true;
@@ -719,7 +734,7 @@ export function BaristaVoiceAgent({
             }
           }
         })
-        .catch(() => { nodeTtsAvailableRef.current = false; });
+        .catch(() => {});
       fetch('/api/barista-chat')
         .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
         .then((d) => {
@@ -756,42 +771,48 @@ export function BaristaVoiceAgent({
     }
   }, []);
 
-  // Reuse & unlock ONE persistent <audio> element right inside user tap/send/mic gesture (zero mobile autoplay stalls!)
-  const getSharedAudioElement = useCallback(() => {
+  // Reuse & unlock ONE native <audio> element directly to speakers (NO WebAudio MediaElementSource
+  // hijacking — eliminates suspended AudioContext silence & CORS zero-silencing on mobile/desktop!)
+  const getSharedAudioElement = useCallback((unlockNow = false) => {
     if (typeof window === 'undefined') return null;
     if (!audioRef.current) {
       const el = new Audio();
-      el.crossOrigin = 'anonymous';
       el.preload = 'auto';
+      el.playsInline = true;
       audioRef.current = el;
     }
-    try {
-      if (canStartWebAudio()) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
-            audioCtxRef.current = new AudioCtx();
-          }
-          if (audioCtxRef.current.state === 'suspended') {
-            audioCtxRef.current.resume().catch(() => {});
-          }
-          if (!analyserRef.current) {
-            analyserRef.current = audioCtxRef.current.createAnalyser();
-            analyserRef.current.fftSize = 256;
-            analyserRef.current.smoothingTimeConstant = 0.42;
-            analyserRef.current.connect(audioCtxRef.current.destination);
-          }
-          if (!sourceNodeRef.current) {
-            sourceNodeRef.current = audioCtxRef.current.createMediaElementSource(audioRef.current);
-            sourceNodeRef.current.connect(analyserRef.current);
-          }
+    const el = audioRef.current;
+    if (unlockNow && !audioUnlockedRef.current && !audioPlayingNowRef.current) {
+      try {
+        el.muted = true;
+        el.src = SILENT_UNLOCK_WAV;
+        const p = el.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (el.src === SILENT_UNLOCK_WAV) {
+              el.pause();
+            }
+            el.muted = false;
+            el.volume = 1;
+            audioUnlockedRef.current = true;
+          }).catch(() => {
+            el.muted = false;
+            el.volume = 1;
+          });
+        } else {
+          el.muted = false;
+          el.volume = 1;
+          audioUnlockedRef.current = true;
         }
+      } catch {
+        el.muted = false;
+        el.volume = 1;
       }
-    } catch { /* ignore WebAudio restrictions */ }
-    return audioRef.current;
+    }
+    return el;
   }, []);
 
-  // Immediate barge-in cleanup: pauses shared <audio>, clears queue & aborts in-flight LLM stream instantaneously
+  // Immediate barge-in cleanup: pauses shared <audio> WITHOUT calling removeAttribute/load (which breaks mobile autoplay unlock!)
   const stopSpeaking = useCallback((abortChat = false) => {
     speakSessionRef.current += 1;
     audioQueueRef.current = [];
@@ -814,8 +835,6 @@ export function BaristaVoiceAgent({
         audioRef.current.onended = null;
         audioRef.current.onerror = null;
         audioRef.current.pause();
-        audioRef.current.removeAttribute('src');
-        audioRef.current.load();
       } catch { /* ignore */ }
     }
     if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -823,51 +842,21 @@ export function BaristaVoiceAgent({
     }
   }, [stopLipSync]);
 
-  // 60fps real-time audio-amplitude lip-sync (reuses persistent MediaElementSource -> AnalyserNode)
+  // Smooth 60fps 3D lip-sync synced directly to native <audio> playback state (never blocks or silences speaker output)
   const startAudioLipSync = useCallback((audioEl, sessionId) => {
     stopLipSync();
-    try {
-      const analyser = analyserRef.current;
-      if (analyser) {
-        if (audioCtxRef.current?.state === 'suspended') {
-          audioCtxRef.current.resume().catch(() => {});
-        }
-        const data = new Uint8Array(analyser.frequencyBinCount);
-        let smoothedAmp = 0;
-        const tick = () => {
-          if (speakSessionRef.current !== sessionId || audioEl.paused || audioEl.ended) {
-            setVoiceLevel(0);
-            return;
-          }
-          analyser.getByteTimeDomainData(data);
-          let sumSq = 0;
-          for (let i = 0; i < data.length; i += 1) {
-            const v = (data[i] - 128) / 128;
-            sumSq += v * v;
-          }
-          const rms = Math.sqrt(sumSq / data.length);
-          const target = Math.min(1, Math.max(0, (rms - 0.012) * 7.2));
-          smoothedAmp += (target - smoothedAmp) * (target > smoothedAmp ? 0.44 : 0.24);
-          setVoiceLevel(smoothedAmp < 0.015 ? 0 : smoothedAmp);
-          lipRafRef.current = window.requestAnimationFrame(tick);
-        };
-        lipRafRef.current = window.requestAnimationFrame(tick);
-        return;
-      }
-    } catch { /* fallback below */ }
-
     let t = 0;
-    const tickFallback = () => {
+    const tickLip = () => {
       if (speakSessionRef.current !== sessionId || audioEl.paused || audioEl.ended) {
         setVoiceLevel(0);
         return;
       }
-      t += 0.22;
-      const wave = Math.max(0, Math.sin(t) * 0.55 + Math.sin(t * 2.3) * 0.35);
+      t += 0.24;
+      const wave = Math.min(1, Math.max(0.08, Math.sin(t) * 0.48 + Math.sin(t * 2.35) * 0.34 + 0.18));
       setVoiceLevel(wave);
-      lipRafRef.current = window.requestAnimationFrame(tickFallback);
+      lipRafRef.current = window.requestAnimationFrame(tickLip);
     };
-    lipRafRef.current = window.requestAnimationFrame(tickFallback);
+    lipRafRef.current = window.requestAnimationFrame(tickLip);
   }, [setVoiceLevel, stopLipSync]);
 
   // Plays next item on the single pre-unlocked <audio> element (CDN-cacheable URL -> <100ms repeat playback!)
@@ -989,6 +978,8 @@ export function BaristaVoiceAgent({
         playMaleBrowserFallback(fallbackText, isUrdu);
       };
 
+      audio.muted = false;
+      audio.volume = 1;
       audio.src = src;
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === 'function') {
@@ -1482,8 +1473,8 @@ export function BaristaVoiceAgent({
     if (!panelOpenRef.current) {
       setPanelOpen(true);
       playBeep(700, 0.055);
-      // Pre-unlock persistent <audio> + Web Audio AnalyserNode right inside the user's tap gesture!
-      getSharedAudioElement();
+      // Pre-create persistent native <audio> right inside the user's tap gesture (playStaticGreeting plays immediately)
+      getSharedAudioElement(false);
       // Play 0ms cached static greeting (/audio/hasan-greeting.mp3) — ZERO duplicate ?warm=1 call!
       playStaticGreeting();
     } else if (actionRef.current === 'speaking') {
@@ -1502,7 +1493,7 @@ export function BaristaVoiceAgent({
     setMicError('');
     setMicNote('');
     // Pre-unlock persistent <audio> right inside the user's Mic tap gesture
-    getSharedAudioElement();
+    getSharedAudioElement(true);
 
     if (actionRef.current === 'listening') {
       clearInterimTimer();
@@ -1664,7 +1655,7 @@ export function BaristaVoiceAgent({
     const cleaned = typedInput.trim();
     if (!cleaned) return;
     // Pre-unlock persistent <audio> right inside user's Send button tap gesture
-    getSharedAudioElement();
+    getSharedAudioElement(true);
     setTypedInput('');
     processUserMessage(cleaned);
   }
@@ -1918,7 +1909,10 @@ export function BaristaVoiceAgent({
                     type="button"
                     className="hb-v3-mood-chip"
                     disabled={isThinking}
-                    onClick={() => processUserMessage(chip.prompt)}
+                    onClick={() => {
+                      getSharedAudioElement(true);
+                      processUserMessage(chip.prompt);
+                    }}
                   >
                     {chip.label}
                   </button>
