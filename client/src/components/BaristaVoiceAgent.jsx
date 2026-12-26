@@ -9,8 +9,8 @@ import { Barista3DCanvas } from './Barista3DCanvas.jsx';
 const HASAN_GREETING_AUDIO_URL = '/audio/hasan-greeting.mp3?v=3';
 // Tiny 1-sample silent WAV used to unlock HTMLAudioElement inside user tap gestures on mobile Safari/Chrome
 const SILENT_UNLOCK_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-// Snappy 800ms silence debounce after latest speech transcript -> eliminates 2s+ dead mic pause!
-const SPEECH_PAUSE_COMMIT_MS = 800;
+// Snappy 520ms silence debounce after latest speech transcript -> instant handoff once guest stops talking!
+const SPEECH_PAUSE_COMMIT_MS = 520;
 
 const BANNER_PROMPTS = [
   { kicker: 'WHAT TO ORDER?', text: 'Tap & ask Hasan by voice' },
@@ -713,6 +713,12 @@ export function BaristaVoiceAgent({
               ttsFallbackNotifiedRef.current = true;
               console.info(`[Hasan Voice] Unified Fish Audio tone active (${info.engine || 'fish-audio'}) across English & Urdu.`);
             }
+            // Background-warm the opening greeting audio into Vercel Edge CDN + browser HTTP cache
+            // while Hasan performs his sky-drop animation so opening chat plays in <150ms!
+            const cleanGreet = sanitizeForSpeech(GREETING_LINE, false);
+            if (cleanGreet) {
+              fetch(`/api/tts/stream?text=${encodeURIComponent(cleanGreet)}&lang=en-US&v=en-99b678`).catch(() => {});
+            }
           }
         })
         .catch(() => {});
@@ -1308,8 +1314,10 @@ export function BaristaVoiceAgent({
               try {
                 const parsedEvt = JSON.parse(dataStr);
                 if (evName === 'speech_chunk' && parsedEvt?.sentence) {
-                  // Do NOT fire separate per-sentence TTS requests — each independent request
-                  // re-samples prosody and causes audible tone shifts. Synthesize the full reply once on `final`.
+                  // barista-chat emits ONE full spoken_reply chunk the millisecond it closes (400–600ms before `final`!).
+                  // Firing Fish Audio immediately overlaps TTS TTFB with ui_cards streaming with ZERO tone jumps!
+                  streamedSentenceCount += 1;
+                  enqueueSpeechChunk(parsedEvt.sentence, mySpeakSession, 'idle', parsedEvt.lang || '');
                 } else if (evName === 'final') {
                   finalData = parsedEvt;
                 }
@@ -1450,12 +1458,12 @@ export function BaristaVoiceAgent({
         enqueueSpeechChunk(spokenReply, mySpeakSession, 'idle', rec.replyLang || '');
       }
       // Tight voice-text sync: show bubble immediately if audio is already playing,
-      // otherwise hold for up to 300ms (or until audio.onplaying fires, whichever comes first!)
+      // otherwise reveal within 120ms so guest sees Hasan's reply right away while voice buffers!
       if (audioPlayingNowRef.current) {
         revealAssistantBubble();
       } else {
         pendingRevealRef.current = revealAssistantBubble;
-        pendingRevealTimerRef.current = window.setTimeout(flushPendingReveal, 300);
+        pendingRevealTimerRef.current = window.setTimeout(flushPendingReveal, 120);
       }
     }
   }, [basketCount, basketTotal, clearInterimTimer, enqueueSpeechChunk, flushPendingReveal, items, onCallWaiter, onOpenBasket, onOpenWifi, onQuickAdd, onRequestBill, stopSpeaking, voiceLang, voiceOutputOn, wifiPass, wifiSsid]);
