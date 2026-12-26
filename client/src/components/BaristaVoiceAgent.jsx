@@ -978,7 +978,7 @@ export function BaristaVoiceAgent({
         }
         if (isStatic && fallbackText) {
           const liveUrl = ttsStreamAvailableRef.current
-            ? `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&lang=en-US&v=2b123a-s3`
+            ? `/api/tts/stream?text=${encodeURIComponent(fallbackText)}&lang=en-US&v=99b678`
             : (nodeTtsAvailableRef.current ? `/api/tts?text=${encodeURIComponent(fallbackText)}&lang=en-US` : '');
           if (liveUrl) {
             audioQueueRef.current.unshift({ src: liveUrl, fallbackUrl: '', fallbackText, isStatic: false, isUrdu: false });
@@ -1011,7 +1011,7 @@ export function BaristaVoiceAgent({
   }, [flushPendingReveal, getSharedAudioElement, setVoiceLevel, startAudioLipSync, stopLipSync]);
 
   // Enqueues a bilingual reply using ONE unified Fish Audio voice & calm monotonic tone across BOTH English & Urdu:
-  // - Primary: `/api/tts/stream` (Fish Audio bilingual voice `2b123a520d8946839a339de6768508d9`) for BOTH
+  // - Primary: `/api/tts/stream` (Fish Audio voice `99b6780ba37c4e75ae7aa1cb16d054b4`) for BOTH
   //   English and Urdu so pitch/tone stays smooth and consistent across languages.
   // - Failover: `/api/tts` (Fish Audio Node stream -> Edge Neural -> Google TTS), then browser speech.
   const enqueueSpeechChunk = useCallback((sentence, sessionId, afterAction = 'idle', langHint = '') => {
@@ -1021,7 +1021,7 @@ export function BaristaVoiceAgent({
     if (speakSessionRef.current !== sessionId) return;
 
     const langParam = isUrdu ? 'ur-PK' : 'en-US';
-    const voiceTag = isUrdu ? 'ur-99b678' : '2b123a-s3';
+    const voiceTag = isUrdu ? 'ur-99b678' : 'en-99b678';
     const fishUrl = `/api/tts/stream?text=${encodeURIComponent(clean)}&lang=${langParam}&v=${voiceTag}`;
     const nodeUrl = nodeTtsAvailableRef.current
       ? `/api/tts?text=${encodeURIComponent(clean)}&lang=${langParam}`
@@ -1043,7 +1043,7 @@ export function BaristaVoiceAgent({
     }
   }, [playNextQueuedAudio, voiceOutputOn]);
 
-  // Opening greeting playback: uses CDN-cached live Fish Audio stream (same voice `2b123a520d8946839a339de6768508d9`)
+  // Opening greeting playback: uses CDN-cached live Fish Audio stream (same voice `99b6780ba37c4e75ae7aa1cb16d054b4`)
   // when Fish Audio is active so greeting, English, and Urdu all share ONE identical voice; falls back to
   // static `/audio/hasan-greeting.mp3` on static-only hosts (e.g. GitHub Pages).
   const playStaticGreeting = useCallback(() => {
@@ -1052,7 +1052,7 @@ export function BaristaVoiceAgent({
     const sessionId = speakSessionRef.current;
     const cleanGreeting = sanitizeForSpeech(GREETING_LINE, false);
     if (ttsStreamAvailableRef.current) {
-      const greetingFishUrl = `/api/tts/stream?text=${encodeURIComponent(cleanGreeting)}&lang=en-US&v=2b123a-s3`;
+      const greetingFishUrl = `/api/tts/stream?text=${encodeURIComponent(cleanGreeting)}&lang=en-US&v=en-99b678`;
       audioQueueRef.current.push({
         src: greetingFishUrl,
         fallbackUrl: HASAN_GREETING_AUDIO_URL,

@@ -18,7 +18,7 @@ import { escapeXmlForSsml, refineUrduForFishAudio, refineUrduForTts } from '../l
 const EDGE_URDU_VOICE = 'ur-PK-AsadNeural';
 const EDGE_EN_PRIMARY = 'en-US-BrianMultilingualNeural';
 const EDGE_PROSODY = { rate: '-4%', pitch: 'default' };
-const DEFAULT_FISH_VOICE_ID = '2b123a520d8946839a339de6768508d9';
+const DEFAULT_FISH_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const DEFAULT_FISH_URDU_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 let cachedWorkingFishModel = null;
 

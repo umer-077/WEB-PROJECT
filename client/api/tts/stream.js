@@ -16,7 +16,7 @@ export const config = {
   runtime: 'edge',
 };
 
-const DEFAULT_FISH_VOICE_ID = '2b123a520d8946839a339de6768508d9';
+const DEFAULT_FISH_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const DEFAULT_FISH_URDU_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const URDU_CHAR_RE = /[\u0600-\u06FF]/g;
 
